@@ -5,6 +5,9 @@
 
 > Local-first · 离线可用 · 无账号 · 一键备份 · 可选自带 Key 的 AI 批改 · 可安装为桌面应用（PWA）
 
+> **在线体验**：<https://12mnapt.github.io/ielts-workbench/> · [GitHub 仓库](https://github.com/12mnapt/ielts-workbench)
+> 浏览器打开即用；Edge/Chrome 可「安装到电脑」，断网也能继续练习。桌面安装包路线见 [桌面应用路线](docs/06-desktop-plan.md)。
+
 ![今日页与学习报告](docs/screenshots/dashboard-report.png)
 ![阅读练习](docs/screenshots/practice.png)
 ![词汇与背诵模式](docs/screenshots/vocab-spelling.png)
@@ -209,12 +212,11 @@ PWA 与 Pages 子路径另有探针验证：安装条件（`getInstallabilityErr
 
 ## 部署到 GitHub Pages
 
-仓库已带工作流 `.github/workflows/deploy.yml`：推送到 `main` 后自动构建并发布。
+已部署：**<https://12mnapt.github.io/ielts-workbench/>**，由 `.github/workflows/deploy.yml` 自动构建发布。
 
-1. 在 GitHub 新建仓库并推送；
-2. 仓库 **Settings → Pages → Build and deployment → Source** 选 **GitHub Actions**；
-3. 工作流会自动把 `VITE_BASE` 设为 `/<仓库名>/`，并生成 `404.html` 兜底深层路由刷新；
-4. 首次部署完成后访问 `https://<用户名>.github.io/<仓库名>/`。
+- 推送 `main` → `npm ci` → `npm run build`（自动设 `VITE_BASE=/<仓库名>/`）→ 上传 `dist` → GitHub Pages；
+- 首次启用：仓库 **Settings → Pages → Build and deployment → Source** 选 **GitHub Actions**（本仓库已配置）；
+- 深层路由刷新由构建时生成的 `404.html` 兜底；
 
 本地验证 Pages 子路径构建：
 
@@ -222,15 +224,23 @@ PWA 与 Pages 子路径另有探针验证：安装条件（`getInstallabilityErr
 VITE_BASE=/ielts-workbench/ npm run build && npm run preview
 ```
 
-## 推送到 GitHub
+## 仓库与日常更新
+
+仓库已建好：<https://github.com/12mnapt/ielts-workbench>（`main` 分支，推送即自动部署）。
+
+全新克隆：
 
 ```bash
-git init
+git clone https://github.com/12mnapt/ielts-workbench.git
+cd ielts-workbench
+```
+
+日常更新：
+
+```bash
 git add .
-git commit -m "feat: 雅思学习工作台 v0.9.1（可安装 PWA · 更新提示 · 十家 AI 预设 · 多协议多配置）"
-git branch -M main
-git remote add origin https://github.com/<用户名>/<仓库名>.git
-git push -u origin main
+git commit -m "feat: ..."
+git push
 ```
 
 ## 文档
