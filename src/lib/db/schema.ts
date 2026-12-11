@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import type {
+  AiFeedback,
   Attempt,
   ContentPack,
   ErrorItem,
@@ -9,7 +10,9 @@ import type {
   ReadingTest,
   SettingsRow,
   SpeakingSession,
+  VocabPackMeta,
   VocabProgress,
+  VocabWord,
 } from '@/lib/types'
 
 export interface DraftRow {
@@ -17,6 +20,8 @@ export interface DraftRow {
   content: string
   updatedAt: number
 }
+
+export type VocabWordRow = VocabWord & { packId: string }
 
 class WorkbenchDB extends Dexie {
   tests!: Table<ReadingTest, string>
@@ -31,6 +36,9 @@ class WorkbenchDB extends Dexie {
   essays!: Table<Essay, string>
   speakingSessions!: Table<SpeakingSession, string>
   drafts!: Table<DraftRow, string>
+  vocabPacks!: Table<VocabPackMeta, string>
+  vocabWords!: Table<VocabWordRow, string>
+  feedbacks!: Table<AiFeedback, string>
 
   constructor() {
     super('ielts-workbench')
@@ -65,6 +73,24 @@ class WorkbenchDB extends Dexie {
       essays: 'id, promptId, submittedAt',
       speakingSessions: 'id, topicId, createdAt, part',
       drafts: 'promptId, updatedAt',
+    })
+    // v4：自定义词库包 / 词条，以及作文 AI 批改结果
+    this.version(4).stores({
+      tests: 'id, subject, source, packId',
+      listeningTests: 'id, subject, source, packId',
+      questions: 'id, testId, [testId+order]',
+      listeningQuestions: 'id, testId, [testId+order]',
+      attempts: 'id, testId, submittedAt',
+      errors: 'id, subject, questionId, errorReason, mastered',
+      packs: 'id',
+      settings: 'key',
+      vocabProgress: 'wordId, dueAt, box',
+      essays: 'id, promptId, submittedAt',
+      speakingSessions: 'id, topicId, createdAt, part',
+      drafts: 'promptId, updatedAt',
+      vocabPacks: 'id, importedAt',
+      vocabWords: 'id, packId, term',
+      feedbacks: 'id, essayId, createdAt',
     })
   }
 }

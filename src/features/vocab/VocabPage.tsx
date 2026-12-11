@@ -51,7 +51,13 @@ export function VocabPage() {
             雅思高频学术词，按间隔重复安排复习；本地存储，无需登录。
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
+          <Link
+            to="/settings"
+            className="rounded-xl border border-line bg-panel px-4 py-2.5 text-sm text-ink transition-colors hover:border-accent hover:text-accent"
+          >
+            管理词库
+          </Link>
           <button
             type="button"
             onClick={() => void reviewAll()}
@@ -70,8 +76,9 @@ export function VocabPage() {
         </div>
       </header>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <StatCard label="词库总量" value={stats?.total ?? 0} suffix="词" />
+        <StatCard label="自定义词" value={stats?.custom ?? 0} suffix="词" accent={(stats?.custom ?? 0) > 0} />
         <StatCard label="今日到期" value={stats?.due ?? 0} suffix="词" accent={(stats?.due ?? 0) > 0} />
         <StatCard label="待学习" value={stats?.newCount ?? 0} suffix="词" />
         <StatCard label="熟练掌握" value={stats?.mastered ?? 0} suffix="词" />
@@ -101,6 +108,7 @@ export function VocabPage() {
 
       <p className="mt-8 text-xs leading-relaxed text-muted/80">
         间隔重复参考 SM-2：忘记 → 4 小时后重来；模糊 → 升一档；认识 → 升两档。达到第 {MAX_BOX} 档视为熟练。
+        自己的生词表可以在「设置 → 词库」里导入 JSON 或 CSV，导入后会立即进入复习队列。
       </p>
     </div>
   )

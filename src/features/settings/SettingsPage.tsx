@@ -15,6 +15,17 @@ import {
 } from '@/lib/db/repository'
 import { PackValidationError } from '@/lib/content/pack'
 import { db } from '@/lib/db/schema'
+import {
+  BUILTIN_VOCAB_COUNT,
+  deleteVocabPack,
+  exportVocabPack,
+  importVocabPack,
+  listVocabPacks,
+} from '@/lib/db/vocab'
+import { parseVocabPackFile, VocabPackValidationError } from '@/lib/content/vocab-pack'
+import { describeAiError, testAiConnection } from '@/lib/ai/client'
+import { getAiConfig, isAiConfigured, saveAiConfig } from '@/lib/db/settings'
+import type { AiConfig, VocabPackMeta } from '@/lib/types'
 
 function formatBytes(bytes: number): string {
   if (!bytes) return '0 MB'
@@ -31,9 +42,23 @@ export function SettingsPage() {
   const [packBusy, setPackBusy] = useState<string | null>(null)
   const packInputRef = useRef<HTMLInputElement>(null)
 
+  const [vocabPacks, setVocabPacks] = useState<VocabPackMeta[]>([])
+  const [vocabBusy, setVocabBusy] = useState<string | null>(null)
+  const vocabInputRef = useRef<HTMLInputElement>(null)
+
+  const [ai, setAi] = useState<AiConfig | null>(null)
+  const [aiBusy, setAiBusy] = useState<'save' | 'test' | null>(null)
+  const [aiMessage, setAiMessage] = useState<string | null>(null)
+
   useEffect(() => {
     void listPacks()
       .then(setPacks)
+      .catch(() => {})
+    void listVocabPacks()
+      .then(setVocabPacks)
+      .catch(() => {})
+    void getAiConfig()
+      .then(setAi)
       .catch(() => {})
   }, [])
 
@@ -177,6 +202,107 @@ export function SettingsPage() {
     }
   }
 
+  /* ---------------------------------------------------------------- 词库 */
+
+  async function refreshVocabPacks() {
+    setVocabPacks(await listVocabPacks())
+  }
+
+  async function handleVocabImport(file: File) {
+    setVocabBusy('import')
+    setMessage(null)
+    try {
+      const text = await file.text()
+      const looksJson = text.trimStart().startsWith('{')
+      const raw: unknown = looksJson ? JSON.parse(text) : text
+      const parsed = parseVocabPackFile(raw)
+      const result = await importVocabPack(parsed.file)
+      await refreshVocabPacks()
+      setMessage(
+        `${result.replaced ? '已更新' : '已导入'}词库「${result.pack.name}」：${result.count} 词${
+          parsed.warnings.length ? `（${parsed.warnings[0]}）` : ''
+        }`,
+      )
+    } catch (err) {
+      setMessage(
+        err instanceof VocabPackValidationError
+          ? `词库导入失败：${err.issues.slice(0, 3).join('；')}`
+          : `词库导入失败：${err instanceof Error ? err.message : String(err)}`,
+      )
+    } finally {
+      setVocabBusy(null)
+      if (vocabInputRef.current) vocabInputRef.current.value = ''
+    }
+  }
+
+  async function handleVocabExport(pack: VocabPackMeta) {
+    setVocabBusy(pack.id)
+    try {
+      const file = await exportVocabPack(pack.id)
+      const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `${pack.id}.vocab-pack.json`
+      anchor.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      setMessage(`导出词库失败：${String(err)}`)
+    } finally {
+      setVocabBusy(null)
+    }
+  }
+
+  async function handleVocabDelete(pack: VocabPackMeta) {
+    const ok = window.confirm(`删除词库「${pack.name}」？\n\n它名下的词条和复习进度会一起删除，无法恢复。`)
+    if (!ok) return
+    setVocabBusy(pack.id)
+    try {
+      const removed = await deleteVocabPack(pack.id)
+      await refreshVocabPacks()
+      setMessage(`已删除词库「${pack.name}」：${removed} 个词条。`)
+    } catch (err) {
+      setMessage(`删除词库失败：${String(err)}`)
+    } finally {
+      setVocabBusy(null)
+    }
+  }
+
+  /* ---------------------------------------------------------------- AI */
+
+  function updateAi(patch: Partial<AiConfig>) {
+    setAi((prev) => (prev ? { ...prev, ...patch } : prev))
+  }
+
+  async function handleAiSave() {
+    if (!ai) return
+    setAiBusy('save')
+    setAiMessage(null)
+    try {
+      await saveAiConfig(ai)
+      setAiMessage('已保存。Key 只存在本机浏览器里，不会上传到任何服务器。')
+    } catch (err) {
+      setAiMessage(`保存失败：${String(err)}`)
+    } finally {
+      setAiBusy(null)
+    }
+  }
+
+  async function handleAiTest() {
+    if (!ai) return
+    setAiBusy('test')
+    setAiMessage(null)
+    try {
+      await saveAiConfig(ai)
+      const echo = await testAiConnection(ai)
+      setAiMessage(`连接成功：${echo.slice(0, 60)}`)
+    } catch (err) {
+      setAiMessage(`连接失败：${describeAiError(err)}`)
+    } finally {
+      setAiBusy(null)
+    }
+  }
+
   return (
     <div className="mx-auto max-w-3xl px-10 py-10">
       <header className="mb-6">
@@ -297,6 +423,179 @@ export function SettingsPage() {
               JSON 格式；内置题库的 id 不能被覆盖。
             </span>
           </div>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-panel p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-medium text-ink">词库</h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                内置 {BUILTIN_VOCAB_COUNT} 个高频词；也可以导入自己的词表（JSON 或 CSV），导入后立即进入间隔复习队列。重新导入同 id 的词库会更新它，已复习过的词保留进度。
+              </p>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <a
+                href={`${import.meta.env.BASE_URL}vocab-pack-template.json`}
+                download
+                className="rounded-lg border border-line bg-panel px-3 py-1.5 text-[11px] text-ink transition-colors hover:border-accent hover:text-accent"
+              >
+                JSON 模板
+              </a>
+              <a
+                href={`${import.meta.env.BASE_URL}vocab-pack-template.csv`}
+                download
+                className="rounded-lg border border-line bg-panel px-3 py-1.5 text-[11px] text-ink transition-colors hover:border-accent hover:text-accent"
+              >
+                CSV 模板
+              </a>
+            </div>
+          </div>
+
+          {vocabPacks.length > 0 ? (
+            <ul className="mt-4 divide-y divide-line">
+              {vocabPacks.map((pack) => (
+                <li key={pack.id} className="flex items-center gap-3 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex flex-wrap items-center gap-2 text-sm text-ink">
+                      <span className="truncate">{pack.name}</span>
+                      <span className="rounded bg-paper px-1.5 py-0.5 text-[10px] text-muted">v{pack.version}</span>
+                      <span className="rounded bg-accent-soft px-1.5 py-0.5 text-[10px] text-accent">导入</span>
+                    </p>
+                    <p className="mt-1 text-[11px] tabular-nums text-muted">{pack.count} 词</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={vocabBusy !== null}
+                    onClick={() => void handleVocabExport(pack)}
+                    className="shrink-0 rounded-lg border border-line px-2.5 py-1.5 text-[11px] text-muted transition-colors hover:text-ink disabled:opacity-50"
+                  >
+                    导出
+                  </button>
+                  <button
+                    type="button"
+                    disabled={vocabBusy !== null}
+                    onClick={() => void handleVocabDelete(pack)}
+                    className="shrink-0 rounded-lg border border-warn/30 px-2.5 py-1.5 text-[11px] text-warn transition-colors hover:bg-warn-soft disabled:opacity-50"
+                  >
+                    删除
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-4 rounded-xl bg-paper px-4 py-3 text-[11px] text-muted">
+              还没有导入词库。下载模板照着填，或直接用 CSV 整理自己的生词表。
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={vocabBusy !== null}
+              onClick={() => vocabInputRef.current?.click()}
+              className="rounded-lg bg-ink px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-accent disabled:opacity-60"
+            >
+              {vocabBusy === 'import' ? '导入中…' : '导入词库'}
+            </button>
+            <input
+              ref={vocabInputRef}
+              type="file"
+              accept=".json,.csv,application/json,text/csv"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (file) void handleVocabImport(file)
+              }}
+            />
+            <span className="text-[11px] text-muted">
+              CSV 表头：term, meaning, phonetic, pos, example, exampleCn, synonyms, tags（后六列可选）
+            </span>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-panel p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-medium text-ink">AI 作文批改</h2>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                接入你自己的 OpenAI 兼容接口（Base URL + Key + 模型），按官方四项标准批改并给出逐句修改建议。请求失败或未配置时，复盘页仍显示自评结果。
+              </p>
+            </div>
+            {ai && (
+              <label className="flex shrink-0 items-center gap-2 text-xs text-ink">
+                <input
+                  type="checkbox"
+                  checked={ai.enabled}
+                  onChange={(event) => updateAi({ enabled: event.target.checked })}
+                  className="h-3.5 w-3.5 accent-[var(--color-accent)]"
+                />
+                启用
+              </label>
+            )}
+          </div>
+
+          {ai && (
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-[11px] text-muted">
+                Base URL
+                <input
+                  value={ai.baseUrl}
+                  onChange={(event) => updateAi({ baseUrl: event.target.value })}
+                  placeholder="https://api.openai.com/v1"
+                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                />
+              </label>
+              <label className="text-[11px] text-muted">
+                模型
+                <input
+                  value={ai.model}
+                  onChange={(event) => updateAi({ model: event.target.value })}
+                  placeholder="gpt-4o-mini"
+                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                />
+              </label>
+              <label className="text-[11px] text-muted sm:col-span-2">
+                API Key
+                <input
+                  type="password"
+                  autoComplete="off"
+                  value={ai.apiKey}
+                  onChange={(event) => updateAi({ apiKey: event.target.value })}
+                  placeholder="sk-…"
+                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                />
+              </label>
+            </div>
+          )}
+
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={!ai || aiBusy !== null}
+              onClick={() => void handleAiSave()}
+              className="rounded-lg bg-ink px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-accent disabled:opacity-60"
+            >
+              {aiBusy === 'save' ? '保存中…' : '保存配置'}
+            </button>
+            <button
+              type="button"
+              disabled={!ai || aiBusy !== null}
+              onClick={() => void handleAiTest()}
+              className="rounded-lg border border-line bg-panel px-3.5 py-2 text-xs text-ink transition-colors hover:border-accent hover:text-accent disabled:opacity-60"
+            >
+              {aiBusy === 'test' ? '测试中…' : '测试连接'}
+            </button>
+            <span className="text-[11px] text-muted">
+              {ai && isAiConfigured(ai) ? '已配置，可在作文复盘页请求批改' : '未启用或配置不完整'}
+            </span>
+          </div>
+
+          {aiMessage && (
+            <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-[11px] leading-relaxed text-muted">{aiMessage}</p>
+          )}
+          <p className="mt-3 text-[11px] leading-relaxed text-warn/80">
+            提示：Key 以明文保存在本机浏览器 IndexedDB 中，备份文件不会导出它；公共电脑上用完请清空。浏览器直连要求接口允许跨域（CORS），必要时用你自己的代理转发。
+          </p>
         </div>
 
         <div className="rounded-2xl border border-line bg-panel p-5">

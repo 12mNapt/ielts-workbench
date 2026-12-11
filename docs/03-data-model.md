@@ -247,3 +247,17 @@ db.version(3).stores({
 ```
 
 导入兼容 v1 备份（仅 attempts/errors/settings）、v2（含 packs/tests/questions）、v3 全量；按主键 `bulkPut`，不删除导出侧不存在的记录。
+
+## 8. v0.4 数据模型增量（schema version 4）
+
+新增三张表与两个备份数组：
+
+| 表 | 主键 / 索引 | 说明 |
+|---|---|---|
+| vocabPacks | id（主键）+ importedAt | 用户导入的词库包元数据 |
+| vocabWords | id（主键）+ packId + term | 导入词条；id = `w-<packId>-<slug(term)>`，保证重导入 id 稳定、复习进度不丢 |
+| feedbacks | id（主键）+ essayId + createdAt | AI 批改结果（按 essay 保留一条，重新批改覆盖） |
+
+- 复习进度仍保存在 `vocabProgress`（wordId 主键），因此删除词库包时会按 packId 一并清理其进度。
+- 备份 JSON 的 `schemaVersion` 升至 **4**，新增 `vocabPacks`、`vocabWords`、`feedbacks` 数组；导入 v1–v3 旧备份仍兼容（缺省数组按空处理）。
+- Dexie 升级通过版本声明自动迁移，无需手写迁移脚本；v3 → v4 仅新增表，不影响既有数据。

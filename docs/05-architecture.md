@@ -160,7 +160,16 @@ src/lib/
 
 ### 8.4 验证基线
 
-- `npm run test`：5 个文件 42 例全过。
+- `npm run test`：7 个文件 58 例全过（v0.4 新增词库包 8 例、AI prompt 8 例）。
 - `npm run build`：tsc 无错，产物 `dist/`（含 `404.html`）。
-- E2E（CDP 驱动真实 Edge，`http://localhost:5199`）：28 项检查覆盖三个新模块的完整交互，控制台 0 运行时错误。
-- fresh clone 验证：临时目录 `git clone` → `npm ci` → `npm run build` → `vite preview` 冒烟通过（详见 README「克隆即用」）。
+- E2E（CDP 驱动真实 Edge，`http://localhost:5199`）：v0.3 28 项 + v0.4 26 项（含 mock OpenAI 服务验证 AI 成功/失败回落、词库导入/重导入/删除），控制台 0 运行时错误。
+- fresh clone 验证：临时目录 `git clone` → `npm ci` → `npm run build` → `vite preview`，首页与五模块路由全部渲染、外部请求 0（详见 README「开箱即用」）。
+
+## 9. v0.4 AI 批改与词库模块
+
+- `src/lib/ai/prompt.ts`：雅思写作考官 system prompt（四项标准、0–9 分带锚点、JSON 返回契约）、`buildGradeMessages`（题面 + 要求 + 作文 + 字数提醒）、`parseAiFeedback`（去围栏、clamp/round、缺失 overall 取均值、建议过滤与 type 回退）。
+- `src/lib/ai/client.ts`：浏览器直连 OpenAI 兼容 `POST {baseUrl}/chat/completions`；90 秒超时；兼容 `response_format` 不被支持时自动重试；把 401/403/404/429/5xx 与网络/CORS 错误翻译成可读中文；`testAiConnection` 用于设置页连通性测试。
+- 配置保存在 `settings` 表 `aiConfig`（IndexedDB，明文，仅本机）；页面只经 `src/lib/db/settings.ts` 读写。
+- 批改失败不改变自评数据；AI 结果单独存 `feedbacks`，可与自评对照。
+- 词库：`src/lib/content/vocab-pack.ts`（JSON/CSV 解析与校验）、`src/lib/db/vocab.ts`（导入/删除/导出/SRS）、`src/lib/vocab/srs.ts`（六档间隔 4h/12h/24h/72h/168h/360h）。
+- 新增单元测试：词库包 8 例 + AI prompt 8 例；E2E 增加 mock OpenAI 服务验证成功与失败回落路径。

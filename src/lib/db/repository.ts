@@ -1,5 +1,6 @@
-import { db, type DraftRow } from './schema'
+import { db, type DraftRow, type VocabWordRow } from './schema'
 import type {
+  AiFeedback,
   Attempt,
   AttemptAnswer,
   ContentPack,
@@ -12,6 +13,7 @@ import type {
   ReadingTest,
   SpeakingSession,
   Subject,
+  VocabPackMeta,
   VocabProgress,
 } from '@/lib/types'
 import { READING_CONTENT } from '@/content/reading'
@@ -542,6 +544,9 @@ export async function exportBackup() {
     essays,
     speakingSessions,
     drafts,
+    vocabPacks,
+    vocabWords,
+    feedbacks,
   ] = await Promise.all([
     db.packs.toArray(),
     db.tests.toArray(),
@@ -554,11 +559,14 @@ export async function exportBackup() {
     db.essays.toArray(),
     db.speakingSessions.toArray(),
     db.drafts.toArray(),
+    db.vocabPacks.toArray(),
+    db.vocabWords.toArray(),
+    db.feedbacks.toArray(),
   ])
 
   return {
     app: 'ielts-workbench',
-    schemaVersion: 3,
+    schemaVersion: 4,
     exportedAt: new Date().toISOString(),
     counts: {
       packs: packs.length,
@@ -572,6 +580,9 @@ export async function exportBackup() {
       essays: essays.length,
       speakingSessions: speakingSessions.length,
       drafts: drafts.length,
+      vocabPacks: vocabPacks.length,
+      vocabWords: vocabWords.length,
+      feedbacks: feedbacks.length,
     },
     data: {
       packs,
@@ -585,6 +596,9 @@ export async function exportBackup() {
       essays,
       speakingSessions,
       drafts,
+      vocabPacks,
+      vocabWords,
+      feedbacks,
     },
   }
 }
@@ -606,6 +620,9 @@ export interface BackupPayload {
     essays?: Essay[]
     speakingSessions?: SpeakingSession[]
     drafts?: DraftRow[]
+    vocabPacks?: VocabPackMeta[]
+    vocabWords?: VocabWordRow[]
+    feedbacks?: AiFeedback[]
   }
 }
 
@@ -613,7 +630,9 @@ export interface BackupPayload {
  * 导入备份。按主键 bulkPut 合并：同 id 覆盖、新 id 追加，不做删除。
  * 只接受本工作台导出的结构，避免误导入把库写脏。兼容 v1（无听力字段）。
  */
-export async function importBackup(raw: unknown): Promise<{ attempts: number; errors: number }> {
+export async function importBackup(
+  raw: unknown,
+): Promise<{ attempts: number; errors: number; vocabWords: number; feedbacks: number }> {
   if (!raw || typeof raw !== 'object') throw new Error('文件内容不是有效的 JSON 对象')
 
   const payload = raw as Partial<BackupPayload>
@@ -633,6 +652,9 @@ export async function importBackup(raw: unknown): Promise<{ attempts: number; er
   const essays = Array.isArray(data.essays) ? data.essays : []
   const speakingSessions = Array.isArray(data.speakingSessions) ? data.speakingSessions : []
   const drafts = Array.isArray(data.drafts) ? data.drafts : []
+  const vocabPacks = Array.isArray(data.vocabPacks) ? data.vocabPacks : []
+  const vocabWords = Array.isArray(data.vocabWords) ? data.vocabWords : []
+  const feedbacks = Array.isArray(data.feedbacks) ? data.feedbacks : []
 
   if (tests.length === 0 && listeningTests.length === 0) {
     throw new Error('备份文件里没有题目数据')
@@ -652,6 +674,9 @@ export async function importBackup(raw: unknown): Promise<{ attempts: number; er
       db.essays,
       db.speakingSessions,
       db.drafts,
+      db.vocabPacks,
+      db.vocabWords,
+      db.feedbacks,
     ],
     async () => {
       if (packs.length > 0) await db.packs.bulkPut(packs)
@@ -665,10 +690,18 @@ export async function importBackup(raw: unknown): Promise<{ attempts: number; er
       if (essays.length > 0) await db.essays.bulkPut(essays)
       if (speakingSessions.length > 0) await db.speakingSessions.bulkPut(speakingSessions)
       if (drafts.length > 0) await db.drafts.bulkPut(drafts)
+      if (vocabPacks.length > 0) await db.vocabPacks.bulkPut(vocabPacks)
+      if (vocabWords.length > 0) await db.vocabWords.bulkPut(vocabWords)
+      if (feedbacks.length > 0) await db.feedbacks.bulkPut(feedbacks)
     },
   )
 
-  return { attempts: attempts.length, errors: errors.length }
+  return {
+    attempts: attempts.length,
+    errors: errors.length,
+    vocabWords: vocabWords.length,
+    feedbacks: feedbacks.length,
+  }
 }
 
 export async function wipeAll(): Promise<void> {

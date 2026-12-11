@@ -241,3 +241,39 @@
 | 词汇 | 200 词 | 雅思高频 + 同义替换，含例句与音标 |
 
 全部为原创内容，随仓库以 CC-BY-4.0 分发。
+
+## 8. 词库包格式（v0.4）
+
+词库包与雅思题库包**完全独立**：题库用于阅读/听力练习，词库只进入词汇 SRS 队列。
+
+### 8.1 JSON 格式
+
+```json
+{
+  "app": "ielts-workbench-vocab",
+  "id": "pack-my-vocab",
+  "name": "我的雅思核心词",
+  "version": "1.0.0",
+  "description": "可选",
+  "words": [
+    {
+      "term": "serendipity",
+      "meaning": "意外发现美好事物的运气",
+      "phonetic": "/ˌserənˈdɪpəti/",
+      "pos": "n.",
+      "example": "Meeting her was pure serendipity.",
+      "exampleCn": "遇见她纯属意外之喜。",
+      "synonyms": ["chance"],
+      "tags": ["环境"]
+    }
+  ]
+}
+```
+
+- `app` 必须为 `ielts-workbench-vocab`；`id` 只允许字母、数字、`-`、`_`；单个包最多 2000 词。
+- `term`、`meaning` 必填；其余字段可选。包内重复词条会给出警告并去重。
+- 词条 id 由词库 id + 规范化 term 生成，因此**同 id 重新导入只更新内容，不丢复习进度**。
+
+### 8.2 CSV 格式
+
+首行为表头，支持字段：`term,meaning,phonetic,pos,example,exampleCn,synonyms,tags`（大小写不敏感，常见中文表头如「单词/释义/例句/例句翻译/近义词/标签」也可识别）。支持 BOM、引号包裹与字段内逗号；`synonyms` / `tags` 用 `|` 或 `;` 分隔。

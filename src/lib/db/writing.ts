@@ -1,6 +1,6 @@
 import { writingBand, type WritingRubricScores } from '@/lib/assessment/band'
 import { countWords } from '@/lib/text'
-import type { Essay, WritingPrompt } from '@/lib/types'
+import type { AiFeedback, AiFeedbackPayload, Essay, WritingPrompt } from '@/lib/types'
 import { db, type DraftRow } from './schema'
 
 export async function getDraft(promptId: string): Promise<DraftRow | undefined> {
@@ -68,4 +68,28 @@ export async function listEssays(limit = 20): Promise<Essay[]> {
 
 export async function getEssay(id: string): Promise<Essay | undefined> {
   return db.essays.get(id)
+}
+
+/* ------------------------------------------------------------------ AI 批改 */
+
+export async function saveEssayFeedback(
+  essayId: string,
+  payload: AiFeedbackPayload,
+  model: string,
+): Promise<AiFeedback> {
+  const feedback: AiFeedback = {
+    id: `fb-${essayId}-${Date.now().toString(36)}`,
+    essayId,
+    source: 'ai',
+    model,
+    ...payload,
+    createdAt: Date.now(),
+  }
+  await db.feedbacks.put(feedback)
+  return feedback
+}
+
+export async function getEssayFeedback(essayId: string): Promise<AiFeedback | undefined> {
+  const rows = await db.feedbacks.where('essayId').equals(essayId).toArray()
+  return rows.sort((a, b) => b.createdAt - a.createdAt)[0]
 }

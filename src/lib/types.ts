@@ -261,6 +261,84 @@ export interface SpeakingSession {
   createdAt: number
 }
 
+/* ------------------------------------------------------------------ 词库 */
+
+export interface VocabPackWord {
+  term: string
+  phonetic?: string
+  pos?: string
+  meaning: string
+  example?: string
+  exampleCn?: string
+  synonyms?: string[]
+  tags?: string[]
+}
+
+/** 可导入的词库包文件（JSON 或 CSV 解析后的统一结构） */
+export interface VocabPackFile {
+  app: 'ielts-workbench-vocab'
+  schemaVersion?: number
+  id: string
+  name: string
+  version?: string
+  description?: string
+  words: VocabPackWord[]
+}
+
+export interface VocabPackMeta {
+  id: string
+  name: string
+  version: string
+  description?: string
+  importedAt: number
+  source: 'builtin' | 'imported'
+  count: number
+}
+
+/* ------------------------------------------------------------------ AI 批改 */
+
+export interface AiConfig {
+  enabled: boolean
+  baseUrl: string
+  apiKey: string
+  model: string
+}
+
+export type AiSuggestionType = 'grammar' | 'lexis' | 'coherence' | 'task'
+
+export interface AiSuggestion {
+  quote: string
+  issue: string
+  suggestion: string
+  type: AiSuggestionType
+}
+
+export interface AiCriteriaScores {
+  task: number
+  coherence: number
+  lexis: number
+  grammar: number
+}
+
+export interface AiFeedback {
+  id: string
+  essayId: string
+  source: 'ai'
+  model: string
+  overall: number
+  criteria: AiCriteriaScores
+  summary: string
+  strengths: string[]
+  improvements: string[]
+  suggestions: AiSuggestion[]
+  createdAt: number
+}
+
+export type AiFeedbackPayload = Pick<
+  AiFeedback,
+  'overall' | 'criteria' | 'summary' | 'strengths' | 'improvements' | 'suggestions'
+>
+
 /* ------------------------------------------------------------------ 题库包 */
 
 /** 可导入的题库包文件（单文件 JSON） */

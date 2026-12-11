@@ -1,0 +1,40 @@
+{
+  "app": "ielts-workbench-vocab",
+  "schemaVersion": 1,
+  "id": "pack-my-vocab-01",
+  "name": "我的高频词 01",
+  "version": "1.0.0",
+  "description": "示例模板：把 words 里的词条换成自己的单词即可导入；id 相同会覆盖更新，已复习过的词保留进度。",
+  "words": [
+    {
+      "term": "mitigate",
+      "phonetic": "/ˈmɪtɪɡeɪt/",
+      "pos": "v.",
+      "meaning": "减轻；缓和（负面影响）",
+      "example": "The new policy aims to mitigate the effects of inflation.",
+      "exampleCn": "新政策旨在减轻通胀的影响。",
+      "synonyms": ["alleviate", "ease"],
+      "tags": ["环境", "写作"]
+    },
+    {
+      "term": "ubiquitous",
+      "phonetic": "/juːˈbɪkwɪtəs/",
+      "pos": "adj.",
+      "meaning": "无处不在的；普遍存在的",
+      "example": "Smartphones have become ubiquitous in everyday life.",
+      "exampleCn": "智能手机在日常生活中已无处不在。",
+      "synonyms": ["omnipresent", "pervasive"],
+      "tags": ["科技"]
+    },
+    {
+      "term": "incentive",
+      "phonetic": "/ɪnˈsentɪv/",
+      "pos": "n.",
+      "meaning": "激励；刺激；动机",
+      "example": "Tax breaks provide an incentive for companies to invest in clean energy.",
+      "exampleCn": "税收减免为企业投资清洁能源提供了激励。",
+      "synonyms": ["motivation", "stimulus"],
+      "tags": ["经济", "写作"]
+    }
+  ]
+}
