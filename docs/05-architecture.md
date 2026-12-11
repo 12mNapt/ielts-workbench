@@ -200,3 +200,15 @@ src/lib/
 - 单元测试 82 例：判分 18、题库校验 11、词库包 8、AI 解析 17、口语 prompt、SRS 12、Band 换算、报告 4、内置词汇 5、CSV 等。
 - 端到端（真实 Edge/CDP）：v0.6 词库/背诵/学习报告 18 项断言全部通过；历史流程覆盖阅读、听力、题库导入/删除、写作 AI、口语 AI。
 - 克隆验证：本地 clone → npm ci → build → preview，6 条主路由可访问、0 外部依赖。
+
+## 11. v0.7 多协议 AI 适配
+
+- `src/lib/ai/providers.ts`：内置 6 个预设（OpenAI / Anthropic / Gemini / DeepSeek / OpenRouter / 自定义），每个预设声明 `baseUrl`、`defaultModel`、`protocol` 与可选的 `transcribeModel`、`audioModel`；`applyPreset` 切换预设时整体填充，之后仍可逐项覆盖。
+- `src/lib/ai/client.ts` 按 `protocol` 分发：
+  - `openai`：`POST {base}/chat/completions`，`Authorization: Bearer`，可选 `response_format`（不支持时自动重试一次不带该字段）；
+  - `anthropic`：`POST {base}/messages`，`x-api-key` + `anthropic-version: 2023-06-01`，system 与消息分离；
+  - `gemini`：`POST {base}/models/{model}:generateContent?key=`，`contents` + `systemInstruction` + `generationConfig.responseMimeType`。
+  - 三种协议共用 `ChatOptions`（model / maxTokens / temperature / json），统一错误映射：401/403→鉴权、429→限流、5xx→服务异常、网络/CORS→连接、超时→超时、解析失败→格式。
+- 能力分流：`supportsTranscription` / `supportsAudioGrade` 在 UI 层禁用不可用按钮；`transcribeAudio` 走 OpenAI `/audio/transcriptions` 或 Gemini `inline_data`（WAV 由 `lib/audio/wav.ts` 编码），Anthropic 明确抛错；`requestPronunciationFeedback` 同理（OpenAI `input_audio` / Gemini `inline_data`）。
+- 设置页「测试连接（不保存）」直接调用 `testAiConnection(config)`，不写 IndexedDB；保存才持久化，Key 明文仅本机。
+- 验证（2026-12-11）：单测 90 例（新增 `client.test.ts` 8 例，覆盖三协议请求体、鉴权/限流错误、JSON 抽取、Anthropic 转写拒斥、Gemini inline 转写）；E2E 25 项断言覆盖三种预设 + 自定义端点 + 测试连接不落盘 + bad-key 401 + 刷新持久化。

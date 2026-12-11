@@ -330,15 +330,22 @@ export interface VocabPackMeta {
 
 /* ------------------------------------------------------------------ AI 批改 */
 
+/** AI 接口协议：决定请求体与鉴权方式（OpenAI 兼容 / Anthropic Messages / Gemini generateContent）。 */
+export type AiProtocol = 'openai' | 'anthropic' | 'gemini'
+
 export interface AiConfig {
   enabled: boolean
+  /** 预设提供方 id（openai/anthropic/gemini/deepseek/openrouter/custom），只用于填充默认值 */
+  provider: string
+  protocol: AiProtocol
+  /** 完整 Base URL（含 /v1 等路径前缀；自建服务也填这里） */
   baseUrl: string
   apiKey: string
   /** 文本批改模型（写作 + 口语内容评分） */
   model: string
-  /** 可选：OpenAI 兼容转写模型（如 whisper-1）；留空则关闭自动转写 */
+  /** 可选：转写模型；OpenAI 走 /audio/transcriptions，Gemini 走内联音频；留空则手填文本 */
   transcribeModel: string
-  /** 可选：支持音频输入的模型（如 gpt-4o-audio-preview）；留空则发音不做 AI 评估 */
+  /** 可选：支持音频输入的模型；OpenAI 走 input_audio，Gemini 走 inline_data；留空则发音不做 AI 评估 */
   audioModel: string
 }
 

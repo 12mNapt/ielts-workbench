@@ -9,9 +9,10 @@
 ![阅读练习](docs/screenshots/practice.png)
 ![词汇与背诵模式](docs/screenshots/vocab-spelling.png)
 ![写作 AI 批改](docs/screenshots/writing-ai.png)
+![多协议 AI 配置](docs/screenshots/ai-providers.png)
 ![口语](docs/screenshots/speaking.png)
 
-## 当前状态：v0.6 · 五模块完整 + AI 批改 + 学习报告
+## 当前状态：v0.7 · 五模块完整 + 多协议 AI 批改 + 学习报告
 
 | 模块 | 内容 |
 |---|---|
@@ -19,14 +20,14 @@
 | 阅读 | 两篇内置原创学术阅读（各 13 题，20 分钟），分栏阅读器 + 倒计时 + 已答进度 |
 | 听力 | 两套内置原创听力（各 10 题），浏览器 TTS 英式朗读；0.85/1/1.15 倍速、播放/暂停、上句/下句、逐句高亮、展开原文点句精听；倒计时自动交卷 |
 | 词汇 | **内置 148 词 / 7 主题**（环境、教育、科技、社会、健康、经济、传媒）+ 可导入自定义词库；六档 SRS（4h→15d）复习队列、翻卡自评、**盲拼背诵模式**（看释义拼写、错后提示、答案发音、自评三档）、到期/待学习/熟练统计、搜索、重导入保留进度 |
-| 写作 | 6 道内置题（Task 1×2 + Task 2×4）；计时 + 字数统计 + 自动草稿；四项 rubric 自评 Band；可选 OpenAI 兼容 AI 批改（四项评分 + 总体评价 + 逐句修改建议） |
+| 写作 | 6 道内置题（Task 1×2 + Task 2×4）；计时 + 字数统计 + 自动草稿；四项 rubric 自评 Band；可选 AI 批改（OpenAI / Anthropic / Gemini 任一协议 + 自定义中转或自部署端点） |
 | 口语 | 16 个话题（Part 1×5 / Part 2×6 / Part 3×5）；分 Part 计时（P2 含 1 分钟准备 + 2 分钟作答）；可选麦克风录音内存回放；四项 1–9 自评换算 Band；**可选 AI 评分**（转写后按内容批改；配置音频模型后额外评估发音） |
 | 判分 | 判断题（含 NG/N、YES/NO 别名）、单选题、填空题（大小写/空格/全角/acceptable 容错），阅读与听力按官方口径分别换算 Band |
 | 复盘 | Band / 正确率摘要、逐题「我的答案 vs 正确答案」、中文解析、可展开原文依据并高亮原句；听力显示时间戳并支持「听这句」；拼写近似提示 |
 | 错题本 | 自动收录答错题（含听力，带科目标记），5 类错因标注、备注、标记已攻克、按错因分布统计 |
 | 题库 / 词库 | 设置页导入 / 导出 / 删除 JSON 题库包与 JSON/CSV 词库包；内置模板；重新导入保留练习记录与复习进度 |
-| AI 批改 | 设置里启用后：写作复盘可请求批改；口语练习可「转写 + AI 评分」（内容维度）。失败自动回落自评并展示原因 |
-| 设置 | 本机数据用量、词库管理、AI 配置与连通性测试、导出/导入 JSON 备份、清空数据 |
+| AI 批改 | 设置里选服务提供方（OpenAI / Anthropic / Gemini / DeepSeek / OpenRouter / 自定义）或改协议与 Base URL，**保存前可测试连接**；写作复盘可请求批改；口语练习可「转写 + AI 评分」。失败自动回落自评并展示原因 |
+| 设置 | 本机数据用量、词库管理、多协议 AI 配置与连通性测试、导出/导入 JSON 备份、清空数据 |
 
 ## 开箱即用
 
@@ -53,7 +54,7 @@ npm run dev     # http://localhost:5173
 |---|---|
 | 阅读 / 听力 / 词汇 / 背诵 / 错题本 / 复盘 / 学习报告 / 备份 | 完全离线 |
 | 写作 / 口语 rubric 自评 | 完全离线 |
-| 写作 AI 批改、口语 AI 评分 | 需要网络与一个 OpenAI 兼容接口（可选） |
+| 写作 AI 批改、口语 AI 评分 | 需要网络 + 任一兼容 OpenAI / Anthropic / Gemini 协议的服务（官方、中转站或自部署，可选） |
 | 题库 / 词库导入 | 完全离线 |
 
 ### 验收「克隆即完整」
@@ -77,21 +78,35 @@ npm ci && npm run build && npm run preview   # 打开提示的地址走一遍上
 
 ## AI 批改（可选，写作 + 口语）
 
-设置 → 「AI 批改」卡片，勾选「启用」后填写：
+设置 → 「AI 批改 · 写作与口语」卡片。AI 是**可选增强**，不配置也能完整使用；批改失败会自动回落 rubric 自评并显示原因。
 
-- **Base URL**（默认 `https://api.openai.com/v1`）、**模型**、**API Key**；
-- 可选 **转写模型**（默认 `whisper-1`）与 **音频评估模型**（留空则不做发音评估）。
+### 接入任意兼容服务
 
-写作：已提交作文的复盘页 → 「请求 AI 批改」→ Band、四项分数、保持/提升建议、逐句修改建议。
-口语：完成一次作答后 → 「转写并 AI 评分」→ 自动转写（可手改）→ 按内容四项批改；若配置了音频模型，额外请求发音分并计入总分；没有音频模型时会明确标注「发音未评估（自评 …）」。
+| 预设（下拉选择） | 协议 | 默认端点 |
+|---|---|---|
+| OpenAI | OpenAI `chat/completions` | `https://api.openai.com/v1` |
+| Anthropic | Messages API | `https://api.anthropic.com/v1` |
+| Gemini | `generateContent` | `https://generativelanguage.googleapis.com/v1beta` |
+| DeepSeek | OpenAI 兼容 | `https://api.deepseek.com/v1` |
+| OpenRouter（聚合） | OpenAI 兼容 | `https://openrouter.ai/api/v1` |
+| 自定义 | 三选一 | 手填任意中转站 / 自部署服务的 Base URL |
 
-说明与边界：
+- 选预设会自动填好 Base URL、协议与默认模型，仍可**逐项手改**：模型名、任意中转/自部署端点、私有模型都可以；
+- 「测试连接（不保存）」直接用当前表单值请求一次 `pong`，**不会写入配置**；通过后再点「保存配置」；
+- 可填可选的**转写模型**（默认 `whisper-1`）与**音频评估模型**（留空则口语不做发音评估）。Anthropic 协议不支持音频，会明确提示改为手填文本评分。
 
-- **Key 与音频都只在本机处理**，Key 存于 IndexedDB（明文），音频仅内存中转，不经过任何本项目服务器。
-- 浏览器直连第三方接口，**接口必须允许跨域（CORS）**；多数官方 API 支持，自建反代/本地网关也可以。
-- 批改结果按作文/口语记录保存，可重新批改；失败时显示可读原因（超时/401/404/429/CORS 等），**自评结果不受影响**。
-- 提示词按雅思官方标准编写并返回结构化 JSON；模型不遵循 JSON 时给出明确错误而不是崩溃。
-- 转写与音频评分依赖具体模型能力，配置后可先「测试连接」验证端点，再分别验证模型 ID。
+### 怎么用
+
+写作：已提交作文的复盘页 → 「请求 AI 批改」→ Band、四项分数、保持/提升建议、逐句修改建议（引用原文）。
+口语：完成一次作答后 → 「转写并 AI 评分」→ 自动转写（仅内存中转，可手改文字）→ 按内容四项批改；若配置了音频模型，额外请求发音分并计入总分；没有音频模型时明确标注「发音未评估（自评 …）」。
+
+### 说明与边界
+
+- **Key 只存本机**（IndexedDB，明文），音频仅内存中转，不经过任何本项目服务器；换电脑需重新填写。
+- 浏览器直连第三方接口，**接口必须允许跨域（CORS）**。官方 API、常见中转站一般支持；自部署服务请自行加 `Access-Control-Allow-Origin`。
+- 批改结果按作文/口语记录保存，可重新批改；超时（90 秒）、401/403、404、429、5xx、CORS 与网络错误都会翻译成可读中文，**自评结果不受影响**。
+- 批改 prompt 按雅思官方四项标准编写（严格带锚点），要求结构化 JSON；模型不遵循 JSON 时给出明确错误而不是崩溃。
+- 转写/音频能力取决于所选模型，配置后先「测试连接」验证端点，再分别验证转写/音频模型 ID。
 
 ## 导入自定义题库
 
@@ -121,7 +136,7 @@ npm ci && npm run build && npm run preview   # 打开提示的地址走一遍上
 
 ## 技术栈
 
-React 19 · TypeScript · Vite · Tailwind CSS 4 · Dexie (IndexedDB) · TanStack Router · Vitest
+React 19 · TypeScript · Vite · Tailwind CSS 4 · Dexie (IndexedDB) · TanStack Router · Vitest · 多协议 AI 适配（OpenAI / Anthropic / Gemini）
 
 ## 目录结构
 
@@ -133,7 +148,7 @@ src/
 ├─ lib/
 │  ├─ db/               # Dexie schema + 各模块 repository（所有读写都走这里）
 │  ├─ content/          # 题库包、词库包解析与校验
-│  ├─ ai/               # OpenAI 兼容客户端 + 考官 prompt + 口语评分
+│  ├─ ai/               # 多协议客户端（OpenAI / Anthropic / Gemini）+ 考官 prompt + 口语评分
 │  ├─ scoring/          # 答案归一化、判分、Band 换算
 │  ├─ vocab/            # SRS 调度 + 词形变化匹配
 │  ├─ assessment/       # rubric → Band 换算
@@ -149,10 +164,10 @@ src/
 npm run dev       # 本地开发
 npm run build     # tsc + vite build，产物 dist/（含 404.html）
 npm run preview   # 预览构建产物
-npm run test      # 单元测试（当前 82 例）
+npm run test      # 单元测试（当前 90 例）
 ```
 
-真实浏览器端到端（Playwright 风格 CDP 脚本，不在仓库内分发）覆盖：阅读/听力闭环、题库导入与删除、写作自评、口语录音与 AI 评分、词库导入、背诵模式、学习报告。
+真实浏览器端到端（Playwright 风格 CDP 脚本，不在仓库内分发）覆盖：阅读/听力闭环、题库导入与删除、写作自评、口语录音与 AI 评分、词库导入、背诵模式、学习报告、多协议 AI（三种协议 + 自定义端点 + 测试连接 + 坏 Key 401）。
 
 ## 部署到 GitHub Pages
 
@@ -174,7 +189,7 @@ VITE_BASE=/ielts-workbench/ npm run build && npm run preview
 ```bash
 git init
 git add .
-git commit -m "feat: 雅思学习工作台 v0.6（五模块 + 148 词词库 + 背诵/学习报告 + AI 批改）"
+git commit -m "feat: 雅思学习工作台 v0.7（五模块 + 148 词词库 + 背诵与学习报告 + 多协议 AI 批改）"
 git branch -M main
 git remote add origin https://github.com/<用户名>/<仓库名>.git
 git push -u origin main
@@ -199,6 +214,7 @@ git push -u origin main
 - [x] M3 写作（rubric 自评 + AI 批改）、口语（计时/录音/自评 + AI 评分）
 - [x] M4a 题库导入器
 - [x] M4c 7 天学习报告（趋势 / 模块强度 / 错因 / 建议）
+- [x] M4d 多协议 AI 适配（OpenAI / Anthropic / Gemini / DeepSeek / OpenRouter / 自定义端点 + 测试连接）
 - [ ] M4b 更多原创套题、40 题整卷换算
 - [ ] M5 GitHub Pages 正式上线
 - [ ] M6 完整模考模式、更细的统计趋势、导入音频自动转写

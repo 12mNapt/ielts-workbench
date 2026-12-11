@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { findSpeakingTopic } from '@/content/speaking'
 import { saveSpeakingSession } from '@/lib/db/speaking'
 import { getAiConfig, isAiConfigured } from '@/lib/db/settings'
+import { supportsAudioGrade, supportsTranscription } from '@/lib/ai/providers'
 import { BAND_STEPS, speakingBand } from '@/lib/assessment/band'
 import { analyzeRecording } from '@/lib/audio/wav'
 import { wordsPerMinute, type DeliveryMetrics } from '@/lib/audio/metrics'
@@ -64,8 +65,8 @@ export function SpeakingPracticePage() {
   const totalSpeak = part2?.speakSec ?? 0
   const band = useMemo(() => speakingBand(ratings), [ratings])
   const aiReady = aiConfig ? isAiConfigured(aiConfig) : false
-  const canTranscribe = Boolean(aiReady && aiConfig?.transcribeModel)
-  const canAudioGrade = Boolean(aiReady && aiConfig?.audioModel)
+  const canTranscribe = Boolean(aiReady && aiConfig && supportsTranscription(aiConfig))
+  const canAudioGrade = Boolean(aiReady && aiConfig && supportsAudioGrade(aiConfig))
   const words = countWords(transcript)
   const wpm = delivery ? wordsPerMinute(words, delivery.durationSec * delivery.speechRatio) : null
 

@@ -24,8 +24,16 @@ import {
 } from '@/lib/db/vocab'
 import { parseVocabPackFile, VocabPackValidationError } from '@/lib/content/vocab-pack'
 import { describeAiError, testAiConnection } from '@/lib/ai/client'
+import {
+  AI_PRESETS,
+  PROTOCOL_LABELS,
+  applyPreset,
+  presetById,
+  supportsAudioGrade,
+  supportsTranscription,
+} from '@/lib/ai/providers'
 import { getAiConfig, isAiConfigured, saveAiConfig } from '@/lib/db/settings'
-import type { AiConfig, VocabPackMeta } from '@/lib/types'
+import type { AiConfig, AiProtocol, VocabPackMeta } from '@/lib/types'
 
 function formatBytes(bytes: number): string {
   if (!bytes) return '0 MB'
@@ -274,6 +282,11 @@ export function SettingsPage() {
     setAi((prev) => (prev ? { ...prev, ...patch } : prev))
   }
 
+  function handleAiPreset(id: string) {
+    setAi((prev) => (prev ? applyPreset(prev, id) : prev))
+    setAiMessage(null)
+  }
+
   async function handleAiSave() {
     if (!ai) return
     setAiBusy('save')
@@ -293,9 +306,9 @@ export function SettingsPage() {
     setAiBusy('test')
     setAiMessage(null)
     try {
-      await saveAiConfig(ai)
+      // 用表单里的当前配置直接测试，不落库也不要求先启用
       const echo = await testAiConnection(ai)
-      setAiMessage(`连接成功：${echo.slice(0, 60)}`)
+      setAiMessage(`连接成功：${echo.slice(0, 60)}（配置尚未保存，确认无误后点「保存配置」）`)
     } catch (err) {
       setAiMessage(`连接失败：${describeAiError(err)}`)
     } finally {
@@ -518,8 +531,9 @@ export function SettingsPage() {
             <div>
               <h2 className="text-sm font-medium text-ink">AI 批改 · 写作与口语</h2>
               <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                接入你自己的 OpenAI 兼容接口：作文按官方四项标准批改并给出逐句建议；口语先把录音转成文字做内容评分，
-                发音则由可选的音频模型评估。未配置、失败或额度不足时会自动回落到自评。
+                接入你自己的接口：官方 API、中转站或自建服务都行，支持 OpenAI 兼容、Anthropic Messages 与 Gemini
+                generateContent 三种协议。作文按官方四项标准批改并给出逐句建议；口语先转写做内容评分，发音由可选的音频模型评估。
+                未配置、失败或额度不足时自动回落到自评。
               </p>
             </div>
             {ai && (
@@ -537,6 +551,34 @@ export function SettingsPage() {
 
           {ai && (
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-[11px] text-muted">
+                服务提供方
+                <select
+                  value={ai.provider}
+                  onChange={(event) => handleAiPreset(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                >
+                  {AI_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="text-[11px] text-muted">
+                协议
+                <select
+                  value={ai.protocol}
+                  onChange={(event) => updateAi({ protocol: event.target.value as AiProtocol })}
+                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                >
+                  {(Object.keys(PROTOCOL_LABELS) as AiProtocol[]).map((protocol) => (
+                    <option key={protocol} value={protocol}>
+                      {PROTOCOL_LABELS[protocol]}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label className="text-[11px] text-muted">
                 Base URL
                 <input
@@ -571,7 +613,7 @@ export function SettingsPage() {
                 <input
                   value={ai.transcribeModel}
                   onChange={(event) => updateAi({ transcribeModel: event.target.value })}
-                  placeholder="whisper-1"
+                  placeholder="whisper-1 / gemini-2.5-flash"
                   className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
                 />
               </label>
@@ -580,16 +622,28 @@ export function SettingsPage() {
                 <input
                   value={ai.audioModel}
                   onChange={(event) => updateAi({ audioModel: event.target.value })}
-                  placeholder="gpt-4o-audio-preview"
+                  placeholder="gpt-4o-audio-preview / gemini-2.5-flash"
                   className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
                 />
               </label>
             </div>
           )}
 
+          {ai && presetById(ai.provider) && (
+            <p className="mt-2 text-[11px] leading-relaxed text-muted">{presetById(ai.provider)?.note}</p>
+          )}
+
+          {ai && (
+            <p className="mt-2 text-[11px] leading-relaxed text-muted">
+              自动转写：{supportsTranscription(ai) ? '可用' : '不可用，需手动输入作答文本'} · 发音评估：
+              {supportsAudioGrade(ai) ? '可用' : '不可用，发音保留自评'}
+            </p>
+          )}
+
           <p className="mt-3 text-[11px] leading-relaxed text-muted">
             两个可选项都可以留空：留空「转写模型」时可手动输入作答文本做内容评分；留空「音频评估模型」时发音不做 AI 打分，
-            保留自评，并附上本地计算的语速、停顿等客观指标。部分兼容网关只支持文本接口，填写后若失败会自动降级。
+            保留自评，并附上本地计算的语速、停顿等客观指标。选好预设后仍可修改任何字段；Anthropic 协议不支持音频，
+            口语请手填作答文本；自建服务注意浏览器直连需要 CORS。测试连接使用当前填写的配置，不会提前保存。
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -607,7 +661,7 @@ export function SettingsPage() {
               onClick={() => void handleAiTest()}
               className="rounded-lg border border-line bg-panel px-3.5 py-2 text-xs text-ink transition-colors hover:border-accent hover:text-accent disabled:opacity-60"
             >
-              {aiBusy === 'test' ? '测试中…' : '测试连接'}
+              {aiBusy === 'test' ? '测试中…' : '测试连接（不保存）'}
             </button>
             <span className="text-[11px] text-muted">
               {ai && isAiConfigured(ai) ? '已配置，可在作文复盘页请求批改' : '未启用或配置不完整'}
@@ -675,7 +729,7 @@ export function SettingsPage() {
         <div className="rounded-2xl border border-line bg-panel p-5">
           <h2 className="text-sm font-medium text-ink">关于</h2>
           <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-muted">
-            <li>版本 0.6.0 · 五模块（阅读 / 听力 / 词汇 / 写作 / 口语）+ 错题本 + 题库与词库导入 + 可选 AI 批改</li>
+            <li>版本 0.7.0 · 五模块（阅读 / 听力 / 词汇 / 写作 / 口语）+ 错题本 + 题库与词库导入 + 可配置多协议 AI 批改</li>
             <li>词汇内置 148 词 · 7 主题，支持 SRS 复习、盲拼背诵与自定义词库导入；今日页含 7 天学习报告。</li>
             <li>技术栈：React + Vite + TypeScript + Tailwind CSS + Dexie，纯前端、可离线。</li>
             <li>
