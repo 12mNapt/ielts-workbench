@@ -1,5 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router'
 import { Icon } from './icons'
+import { UpdateBanner } from './UpdateBanner'
 
 const NAV = [
   { to: '/', label: '今日', icon: 'home' },
@@ -50,6 +51,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <main className="min-w-0 flex-1">{children}</main>
+
+      <UpdateBanner />
     </div>
   )
 }

@@ -226,8 +226,17 @@ src/lib/
 
 ## 13. v0.9 PWA 实现（vite-plugin-pwa）
 
-- `vite.config.ts` 接入 `VitePWA`：`registerType: 'autoUpdate'`、`includeAssets: ['icon.svg']`；manifest 含名称/短名、`start_url: '.'`、`scope: '.'`、`display: 'standalone'`、`theme_color #1f6f5c`、`background_color #f7f5f0`、`lang: 'zh-CN'`、192/512 图标与 maskable 512；Workbox `generateSW` 预缓存 js/css/html/svg/png/woff2，`navigateFallback: 'index.html'`，`cleanupOutdatedCaches` + `clientsClaim` + `skipWaiting`。
-- `src/main.tsx` 调用 `registerSW({ immediate: true })`；`src/vite-env.d.ts` 提供 `virtual:pwa-register` 类型。
+- `vite.config.ts` 接入 `VitePWA`：`registerType: 'prompt'`（新版本就绪后由界面提示用户更新）、`includeAssets: ['icon.svg']`；manifest 含名称/短名、`start_url: '.'`、`scope: '.'`、`display: 'standalone'`、`theme_color #1f6f5c`、`background_color #f7f5f0`、`lang: 'zh-CN'`、192/512 图标与 maskable 512；Workbox `generateSW` 预缓存 js/css/html/svg/png/woff2，`navigateFallback: 'index.html'`，`cleanupOutdatedCaches`（不再使用 `skipWaiting`/`clientsClaim`，由用户确认后再接管）。
+- `src/main.tsx` 调用 `registerSW({ immediate: true, onNeedRefresh, onOfflineReady, onRegisteredSW, onRegisterError })`，把注册结果与更新函数交给 `src/lib/pwa.ts` 单例；`src/vite-env.d.ts` 提供 `virtual:pwa-register` 类型与 `__APP_VERSION__` 声明。
 - 图标：`public/icon.svg` 为源文件，`public/icons/icon-{32,180,192,512}.png` 由 headless Edge 渲染生成；`index.html` 补 `theme-color`、`apple-touch-icon`、favicon 与 iOS meta。
 - 验证（v0.9）：单测 105 例 + `npm run build` 通过；PWA 探针 9/9（页面渲染、manifest 识别、`getInstallabilityErrors` 为空、SW 注册并控制页面、刷新、断网刷新仍完整渲染）；GitHub Pages 子路径探针 8/8（首页、manifest 链接、assets 子路径、sw.js、start_url/scope、图标相对路径、图标可访问）。
 - 桌面化路线（Windows 安装包、系统凭据库、Tauri）见 `docs/06-desktop-plan.md`。
+
+## 14. v0.9.1 更新提示与手动检查
+
+- 更新模式改为 **prompt**：新 Service Worker 安装后停在 waiting，不再静默接管。
+- 状态单例 `src/lib/pwa.ts`：`PwaSnapshot { needRefresh, offlineReady, status, registration }`；`subscribePwa` 订阅、`checkForUpdate()`（`reg.update()` + 最多约 6 秒等待 waiting）、`applyUpdate()`（`updateSW(true)`）、`dismissUpdateBanner()`。
+- 全局组件 `src/app/UpdateBanner.tsx`（挂在 AppShell）：发现新版本时底部居中提示「工作台有新版本」，提供「稍后 / 立即更新」；首次缓存完成时短暂提示「本页已缓存，断网后仍可使用」；每 30 分钟与窗口重新可见时静默调用 `checkForUpdate()`。
+- 设置 → 关于：`UpdateCheck` 组件提供「检查更新」按钮与状态文案（检查中 / 已是最新（含版本号）/ 发现新版本 / 不支持 / 失败），发现新版本时直接出现「立即更新」；版本号改为构建注入的 `__APP_VERSION__`（来自 package.json）。
+- `vite.config.ts` 通过 `define: { __APP_VERSION__ }` 注入版本；构建配置由 autoUpdate 改为 prompt 并移除 `skipWaiting`/`clientsClaim`。
+- 验证（v0.9.1）：单测 105 例 + build 通过；真实浏览器更新 E2E **10/10**：首访受控、无更新提示「已是最新版本（v0.9.1）」、重建 dist 后「检查更新」弹出横幅、点「立即更新」自动重载、新版本文案生效、0 运行时错误。

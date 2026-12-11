@@ -12,7 +12,7 @@
 ![多协议 AI 配置](docs/screenshots/ai-providers.png)
 ![口语](docs/screenshots/speaking.png)
 
-## 当前状态：v0.9 · 五模块完整 + 十家 AI 预设 / 多协议 / 多配置（含推理参数与成本预估）+ 学习报告 + 可安装 PWA
+## 当前状态：v0.9.1 · 五模块完整 + 十家 AI 预设 / 多协议 / 多配置（含推理参数与成本预估）+ 学习报告 + 可安装 PWA（带更新提示）
 
 | 模块 | 内容 |
 |---|---|
@@ -28,7 +28,7 @@
 | 题库 / 词库 | 设置页导入 / 导出 / 删除 JSON 题库包与 JSON/CSV 词库包；内置模板；重新导入保留练习记录与复习进度 |
 | AI 批改 | 设置里选服务提供方（十种预设 + 自定义）或改协议与 Base URL，**保存前可测试连接并显示 token 用量与预估费用**；可调推理强度（含自定义思考预算）；支持多套配置保存/切换；写作复盘可请求批改；口语练习可「转写 + AI 评分」。失败自动回落自评并展示原因 |
 | 设置 | 本机数据用量、词库管理、十家 AI 预设（多配置档案 / 推理参数 / 单价估算 / 连通性测试）、导出/导入 JSON 备份、清空数据 |
-| 应用形态 | 浏览器直接使用；可安装为独立窗口应用（PWA），离线缓存 + 自动更新，设置页一键安装 |
+| 应用形态 | 浏览器直接使用；可安装为独立窗口应用（PWA），离线缓存；新版本就绪时底部提示更新（可稍后），设置页可手动「检查更新」与一键安装 |
 
 ## 开箱即用
 
@@ -70,6 +70,8 @@ npm ci && npm run build && npm run preview   # 打开提示的地址走一遍上
 
 工作台可以像普通桌面应用一样装到 Windows（以及 Edge/Chrome 支持的平台），不必装 Node：
 
+![更新提示](docs/screenshots/pwa-update.png)
+
 1. 用 **Edge 或 Chrome** 打开部署好的地址（或本地 `npm run preview` 的地址）；
 2. 点地址栏右侧的**安装**图标（或 `…` 菜单 → 应用 → 安装此站点）；也可以打开 **设置 → 关于 → 安装到电脑**；
 3. 安装后从开始菜单独立启动，没有地址栏；首次打开后资源已缓存，**断网也能完整做题**。
@@ -77,7 +79,7 @@ npm ci && npm run build && npm run preview   # 打开提示的地址走一遍上
 要点：
 
 - **数据仍在浏览器 Profile 的 IndexedDB 里**。应用窗口和浏览器窗口共享同一份数据；卸载应用不会删除数据，但「清除浏览数据」会，请定期用 设置 → 备份；
-- 更新是自动的：新版发布后，下次打开应用时由 Service Worker 接管（刷新即生效）；
+- **更新提示**：新版发布后，下次打开或回到窗口时会检查更新，底部出现「工作台有新版本」，可「稍后」或「立即更新」；设置 → 关于也有「检查更新」按钮（显示当前版本与结果），不会在后台静默替换你正在做的练习；
 - 图标、启动色、独立窗口已配置好（`manifest.webmanifest` + `sw.js`），GitHub Pages 子路径下同样可用；
 - 后续桌面化路线（Windows 安装包、系统凭据库存 Key、Tauri）见 [桌面应用路线](docs/06-desktop-plan.md)。
 
@@ -203,7 +205,7 @@ npm run test      # 单元测试（当前 105 例）
 
 真实浏览器端到端（Playwright 风格 CDP 脚本，不在仓库内分发）覆盖：阅读/听力闭环、题库导入与删除、写作自评、口语录音与 AI 评分、词库导入、背诵模式、学习报告、十家 AI 预设（OpenAI / Anthropic / Gemini / 自建端点 + 测试连接 + 坏 Key 401）、多配置档案切换、推理参数真实发送、token/费用提示、页面文案清理、PWA 安装与断网刷新。
 
-PWA 与 Pages 子路径另有探针验证：安装条件（`getInstallabilityErrors` 为空）、Service Worker 激活、断网刷新、`/ielts-workbench/` 子路径下的 manifest / 图标 / 资源路径。
+PWA 与 Pages 子路径另有探针验证：安装条件（`getInstallabilityErrors` 为空）、Service Worker 激活、断网刷新、`/ielts-workbench/` 子路径下的 manifest / 图标 / 资源路径；更新流程 E2E **10/10**（检查更新 → 发现新版本横幅 → 立即更新 → 自动重载 → 新文案生效）。
 
 ## 部署到 GitHub Pages
 
@@ -225,7 +227,7 @@ VITE_BASE=/ielts-workbench/ npm run build && npm run preview
 ```bash
 git init
 git add .
-git commit -m "feat: 雅思学习工作台 v0.9（可安装 PWA · 十家 AI 预设 · 多协议多配置 · 推理参数与成本预估）"
+git commit -m "feat: 雅思学习工作台 v0.9.1（可安装 PWA · 更新提示 · 十家 AI 预设 · 多协议多配置）"
 git branch -M main
 git remote add origin https://github.com/<用户名>/<仓库名>.git
 git push -u origin main

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '@/app/icons'
 import { useAsync } from '@/lib/useAsync'
+import { UpdateCheck } from './UpdateCheck'
 import {
   BUILTIN_PACK_ID,
   deletePack,
@@ -906,7 +907,8 @@ export function SettingsPage() {
 
         <div className="rounded-2xl border border-line bg-panel p-5">
           <h2 className="text-sm font-medium text-ink">关于</h2>
-          <p className="mt-2 text-xs text-muted">版本 0.9.0</p>
+          <p className="mt-2 text-xs text-muted">版本 {__APP_VERSION__}</p>
+          <UpdateCheck />
           <InstallApp />
         </div>
       </section>

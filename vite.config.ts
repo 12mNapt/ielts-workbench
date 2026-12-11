@@ -3,6 +3,11 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { fileURLToPath, URL } from 'node:url'
+import { readFileSync } from 'node:fs'
+
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+  version: string
+}
 
 // 部署到 GitHub Pages（项目站点）时：VITE_BASE=/<repo-name>/ npm run build
 // 本地开发与自定义域名（根路径）保持默认 '/'
@@ -11,11 +16,14 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: env.VITE_BASE || '/',
+    define: {
+      __APP_VERSION__: JSON.stringify(pkg.version),
+    },
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: ['icon.svg'],
         manifest: {
           name: 'IELTS Workbench · 雅思学习工作台',
@@ -39,8 +47,6 @@ export default defineConfig(({ mode }) => {
           globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
           navigateFallback: 'index.html',
           cleanupOutdatedCaches: true,
-          clientsClaim: true,
-          skipWaiting: true,
         },
       }),
     ],
