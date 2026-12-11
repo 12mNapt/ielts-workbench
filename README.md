@@ -12,7 +12,7 @@
 ![多协议 AI 配置](docs/screenshots/ai-providers.png)
 ![口语](docs/screenshots/speaking.png)
 
-## 当前状态：v0.7 · 五模块完整 + 多协议 AI 批改 + 学习报告
+## 当前状态：v0.8 · 五模块完整 + 十家 AI 预设 / 多协议 / 多配置（含推理参数与成本预估）+ 学习报告
 
 | 模块 | 内容 |
 |---|---|
@@ -20,14 +20,14 @@
 | 阅读 | 两篇内置原创学术阅读（各 13 题，20 分钟），分栏阅读器 + 倒计时 + 已答进度 |
 | 听力 | 两套内置原创听力（各 10 题），浏览器 TTS 英式朗读；0.85/1/1.15 倍速、播放/暂停、上句/下句、逐句高亮、展开原文点句精听；倒计时自动交卷 |
 | 词汇 | **内置 148 词 / 7 主题**（环境、教育、科技、社会、健康、经济、传媒）+ 可导入自定义词库；六档 SRS（4h→15d）复习队列、翻卡自评、**盲拼背诵模式**（看释义拼写、错后提示、答案发音、自评三档）、到期/待学习/熟练统计、搜索、重导入保留进度 |
-| 写作 | 6 道内置题（Task 1×2 + Task 2×4）；计时 + 字数统计 + 自动草稿；四项 rubric 自评 Band；可选 AI 批改（OpenAI / Anthropic / Gemini 任一协议 + 自定义中转或自部署端点） |
+| 写作 | 6 道内置题（Task 1×2 + Task 2×4）；计时 + 字数统计 + 自动草稿；四项 rubric 自评 Band；可选 AI 批改（内置 OpenAI / Anthropic / Gemini / DeepSeek / Kimi / Qwen / 智谱 / MiniMax / OpenRouter / 自定义十种预设，支持任意协议与中转/自部署端点） |
 | 口语 | 16 个话题（Part 1×5 / Part 2×6 / Part 3×5）；分 Part 计时（P2 含 1 分钟准备 + 2 分钟作答）；可选麦克风录音内存回放；四项 1–9 自评换算 Band；**可选 AI 评分**（转写后按内容批改；配置音频模型后额外评估发音） |
 | 判分 | 判断题（含 NG/N、YES/NO 别名）、单选题、填空题（大小写/空格/全角/acceptable 容错），阅读与听力按官方口径分别换算 Band |
 | 复盘 | Band / 正确率摘要、逐题「我的答案 vs 正确答案」、中文解析、可展开原文依据并高亮原句；听力显示时间戳并支持「听这句」；拼写近似提示 |
 | 错题本 | 自动收录答错题（含听力，带科目标记），5 类错因标注、备注、标记已攻克、按错因分布统计 |
 | 题库 / 词库 | 设置页导入 / 导出 / 删除 JSON 题库包与 JSON/CSV 词库包；内置模板；重新导入保留练习记录与复习进度 |
-| AI 批改 | 设置里选服务提供方（OpenAI / Anthropic / Gemini / DeepSeek / OpenRouter / 自定义）或改协议与 Base URL，**保存前可测试连接**；写作复盘可请求批改；口语练习可「转写 + AI 评分」。失败自动回落自评并展示原因 |
-| 设置 | 本机数据用量、词库管理、多协议 AI 配置与连通性测试、导出/导入 JSON 备份、清空数据 |
+| AI 批改 | 设置里选服务提供方（十种预设 + 自定义）或改协议与 Base URL，**保存前可测试连接并显示 token 用量与预估费用**；可调推理强度（含自定义思考预算）；支持多套配置保存/切换；写作复盘可请求批改；口语练习可「转写 + AI 评分」。失败自动回落自评并展示原因 |
+| 设置 | 本机数据用量、词库管理、十家 AI 预设（多配置档案 / 推理参数 / 单价估算 / 连通性测试）、导出/导入 JSON 备份、清空数据 |
 
 ## 开箱即用
 
@@ -80,20 +80,37 @@ npm ci && npm run build && npm run preview   # 打开提示的地址走一遍上
 
 设置 → 「AI 批改 · 写作与口语」卡片。AI 是**可选增强**，不配置也能完整使用；批改失败会自动回落 rubric 自评并显示原因。
 
-### 接入任意兼容服务
+### 十家内置预设（默认即各家最新模型）
 
-| 预设（下拉选择） | 协议 | 默认端点 |
-|---|---|---|
-| OpenAI | OpenAI `chat/completions` | `https://api.openai.com/v1` |
-| Anthropic | Messages API | `https://api.anthropic.com/v1` |
-| Gemini | `generateContent` | `https://generativelanguage.googleapis.com/v1beta` |
-| DeepSeek | OpenAI 兼容 | `https://api.deepseek.com/v1` |
-| OpenRouter（聚合） | OpenAI 兼容 | `https://openrouter.ai/api/v1` |
-| 自定义 | 三选一 | 手填任意中转站 / 自部署服务的 Base URL |
+| 预设 | 协议 | 默认端点 | 默认模型 |
+|---|---|---|---|
+| OpenAI | OpenAI `chat/completions` | `https://api.openai.com/v1` | `gpt-5.2` |
+| Anthropic | Messages API | `https://api.anthropic.com/v1` | `claude-opus-4-5` |
+| Gemini | `generateContent` | `https://generativelanguage.googleapis.com/v1beta` | `gemini-3-pro-preview` |
+| DeepSeek | OpenAI 兼容 | `https://api.deepseek.com/v1` | `deepseek-v4-pro` |
+| Kimi（月之暗面） | OpenAI 兼容 | `https://api.moonshot.cn/v1` | `kimi-k2.6` |
+| 通义千问 Qwen | OpenAI 兼容 | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen3.7-max` |
+| 智谱 GLM | OpenAI 兼容 | `https://open.bigmodel.cn/api/paas/v4` | `glm-5.4` |
+| MiniMax | OpenAI 兼容 | `https://api.minimax.cn/v1` | `MiniMax-M3` |
+| OpenRouter（聚合） | OpenAI 兼容 | `https://openrouter.ai/api/v1` | `openai/gpt-5.2` |
+| 自定义 | 三选一 | 手填任意中转站 / 自部署服务 | 手填 |
 
-- 选预设会自动填好 Base URL、协议与默认模型，仍可**逐项手改**：模型名、任意中转/自部署端点、私有模型都可以；
-- 「测试连接（不保存）」直接用当前表单值请求一次 `pong`，**不会写入配置**；通过后再点「保存配置」；
-- 可填可选的**转写模型**（默认 `whisper-1`）与**音频评估模型**（留空则口语不做发音评估）。Anthropic 协议不支持音频，会明确提示改为手填文本评分。
+- 预设只是**起点**：Base URL、协议、模型名、单价都可逐项手改，中转站、自部署服务、私有模型都能接；
+- 默认模型随各家最新版本更新（集中维护在 `src/lib/ai/providers.ts`），实际可用模型以服务商后台为准；
+- 「测试连接（不保存）」直接用当前表单值请求一次 `pong`，并显示**模型名、token 用量与预估费用**；不会写入配置，通过后再点「保存配置」；
+- 可填可选的**转写模型**（OpenAI 协议默认 `whisper-1`，Gemini 协议默认 `gemini-2.5-flash`）与**音频评估模型**（如 `gpt-4o-audio-preview`、`gemini-3-flash-preview`；留空则口语不做发音评估）。Anthropic 协议不支持音频，会明确提示改为手填文本评分。
+
+### 推理参数与成本预估
+
+- **推理强度**：无 / 低 / 中 / 高 / 自定义预算。会按协议真实映射——OpenAI 用 `reasoning_effort`，Anthropic 用 `thinking.budget_tokens`（≥1024 且小于 max_tokens），Gemini 用 `thinkingConfig.thinkingBudget`；不支持该参数的预设会明确标注；
+- **费用估算**：每个预设内置参考单价（美元 / 百万 tokens），也可按你的中转站实际价格改「输入 / 输出单价」；测试连接、写作批改、口语评分后都会显示 `约 X tokens · ≈ $Y（按单价估算）`，仅为估算，以服务商账单为准；
+- 这些参数在真正请求时发送，E2E 中已校验 OpenAI 的 `reasoning_effort` 与 Anthropic 的 thinking 预算确实出现在请求体里。
+
+### 多套配置
+
+- 填好一套服务后，在「配置名称」里起个名字，点「保存为配置」；
+- 顶部「已保存的配置」下拉可随时切换或删除；切换会立即替换整张表单，适合同时保留「官方写作」「中转站口语」「自部署」几套；
+- 配置以 JSON 存在本机 IndexedDB 的 settings 表，不随备份以外的方式离开本机。
 
 ### 怎么用
 
@@ -136,7 +153,7 @@ npm ci && npm run build && npm run preview   # 打开提示的地址走一遍上
 
 ## 技术栈
 
-React 19 · TypeScript · Vite · Tailwind CSS 4 · Dexie (IndexedDB) · TanStack Router · Vitest · 多协议 AI 适配（OpenAI / Anthropic / Gemini）
+React 19 · TypeScript · Vite · Tailwind CSS 4 · Dexie (IndexedDB) · TanStack Router · Vitest · 十家 AI 预设 + 多协议适配（OpenAI / Anthropic / Gemini）+ 推理参数与 token 成本估算
 
 ## 目录结构
 
@@ -164,10 +181,10 @@ src/
 npm run dev       # 本地开发
 npm run build     # tsc + vite build，产物 dist/（含 404.html）
 npm run preview   # 预览构建产物
-npm run test      # 单元测试（当前 90 例）
+npm run test      # 单元测试（当前 105 例）
 ```
 
-真实浏览器端到端（Playwright 风格 CDP 脚本，不在仓库内分发）覆盖：阅读/听力闭环、题库导入与删除、写作自评、口语录音与 AI 评分、词库导入、背诵模式、学习报告、多协议 AI（三种协议 + 自定义端点 + 测试连接 + 坏 Key 401）。
+真实浏览器端到端（Playwright 风格 CDP 脚本，不在仓库内分发）覆盖：阅读/听力闭环、题库导入与删除、写作自评、口语录音与 AI 评分、词库导入、背诵模式、学习报告、十家 AI 预设（OpenAI / Anthropic / Gemini / 自建端点 + 测试连接 + 坏 Key 401）、多配置档案切换、推理参数真实发送、token/费用提示、页面文案清理。
 
 ## 部署到 GitHub Pages
 
@@ -189,7 +206,7 @@ VITE_BASE=/ielts-workbench/ npm run build && npm run preview
 ```bash
 git init
 git add .
-git commit -m "feat: 雅思学习工作台 v0.7（五模块 + 148 词词库 + 背诵与学习报告 + 多协议 AI 批改）"
+git commit -m "feat: 雅思学习工作台 v0.8（十家 AI 预设 · 多协议多配置 · 推理参数与成本预估 · 页面文案精简）"
 git branch -M main
 git remote add origin https://github.com/<用户名>/<仓库名>.git
 git push -u origin main
@@ -214,7 +231,8 @@ git push -u origin main
 - [x] M3 写作（rubric 自评 + AI 批改）、口语（计时/录音/自评 + AI 评分）
 - [x] M4a 题库导入器
 - [x] M4c 7 天学习报告（趋势 / 模块强度 / 错因 / 建议）
-- [x] M4d 多协议 AI 适配（OpenAI / Anthropic / Gemini / DeepSeek / OpenRouter / 自定义端点 + 测试连接）
+- [x] M4d 十家 AI 预设（OpenAI / Anthropic / Gemini / DeepSeek / Kimi / Qwen / 智谱 / MiniMax / OpenRouter / 自定义）+ 三协议适配 + 测试连接
+- [x] M4e 多配置档案、推理强度与思考预算、输入输出单价与 token 费用预估、页面副标题与免责声明精简
 - [ ] M4b 更多原创套题、40 题整卷换算
 - [ ] M5 GitHub Pages 正式上线
 - [ ] M6 完整模考模式、更细的统计趋势、导入音频自动转写

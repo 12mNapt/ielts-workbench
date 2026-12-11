@@ -32,9 +32,7 @@ export function ReadingListPage() {
       <header className="mb-6 flex items-end justify-between gap-6">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">阅读练习</h1>
-          <p className="mt-2 text-sm text-muted">
-            内置原创示例题库，限时 20 分钟，提交后按官方口径换算 Band。
-          </p>
+
         </div>
         <div className="flex gap-1 rounded-xl border border-line bg-panel p-1">
           {FILTERS.map((f) => (
@@ -81,9 +79,7 @@ export function ReadingListPage() {
         </div>
       )}
 
-      <p className="mt-8 text-xs leading-relaxed text-muted/80">
-        说明：示例文章与题目均为本项目原创，仅用于练习流程演示；「Band 换算」是通行参考表，不等同于官方评分。
-      </p>
+
     </div>
   )
 }

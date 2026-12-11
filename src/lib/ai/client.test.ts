@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AiRequestError, requestAiFeedback, testAiConnection, transcribeAudio } from '@/lib/ai/client'
+import {
+  AiRequestError,
+  requestAiFeedback,
+  requestPronunciationFeedback,
+  testAiConnection,
+  transcribeAudio,
+} from '@/lib/ai/client'
 import type { AiConfig } from '@/lib/types'
 
 vi.mock('@/lib/audio/wav', () => ({
-  decodeAudioBlob: async () => ({ sampleRate: 16000, channels: 1, samples: new Float32Array(160) }),
+  decodeAudioBlob: async () => ({ pcm: new Float32Array(160), sampleRate: 16000 }),
   encodeWav: () => new Uint8Array([65, 66, 67]),
   toBase64: () => 'QUJD',
 }))
@@ -38,6 +44,9 @@ function makeConfig(overrides: Partial<AiConfig> = {}): AiConfig {
     model: 'model-x',
     transcribeModel: '',
     audioModel: '',
+    reasoning: 'none',
+    thinkingBudget: 0,
+    pricing: { inputPerM: 1.75, outputPerM: 14 },
     ...overrides,
   }
 }
@@ -56,9 +65,12 @@ afterEach(() => {
 })
 
 describe('OpenAI 协议', () => {
-  it('POST /chat/completions，携带 Bearer 与 JSON 模式，解析出反馈', async () => {
+  it('POST /chat/completions，携带 Bearer 与 JSON 模式，解析反馈和用量', async () => {
     const spy = stubFetch(async () =>
-      jsonResponse({ choices: [{ message: { content: JSON.stringify(FEEDBACK) } }] }),
+      jsonResponse({
+        choices: [{ message: { content: JSON.stringify(FEEDBACK) } }],
+        usage: { prompt_tokens: 1200, completion_tokens: 350, total_tokens: 1550 },
+      }),
     )
 
     const result = await requestAiFeedback(makeConfig(), gradeInput)
@@ -69,19 +81,34 @@ describe('OpenAI 协议', () => {
     const body = JSON.parse(String(init.body)) as Record<string, any>
     expect(body.model).toBe('model-x')
     expect(body.response_format).toEqual({ type: 'json_object' })
+    expect(body.reasoning_effort).toBeUndefined()
     expect(body.messages[0].role).toBe('system')
 
     expect(result.model).toBe('model-x')
     expect(result.payload.overall).toBe(7)
-    expect(result.payload.criteria.lexis).toBe(6.5)
     expect(result.payload.suggestions[0].type).toBe('lexis')
+    expect(result.usage.totalTokens).toBe(1550)
+    expect(result.usage.costUsd).toBeCloseTo(0.007, 6)
+  })
+
+  it('推理强度 high 时发送 reasoning_effort', async () => {
+    const spy = stubFetch(async () =>
+      jsonResponse({ choices: [{ message: { content: JSON.stringify(FEEDBACK) } }] }),
+    )
+    await requestAiFeedback(makeConfig({ reasoning: 'high' }), gradeInput)
+    const [, init] = spy.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(String(init.body)) as Record<string, any>
+    expect(body.reasoning_effort).toBe('high')
   })
 })
 
 describe('Anthropic 协议', () => {
-  it('POST /messages，x-api-key 与 system 字段，解析出反馈', async () => {
+  it('POST /messages，x-api-key 与 system 字段，解析 usage', async () => {
     const spy = stubFetch(async () =>
-      jsonResponse({ content: [{ type: 'text', text: JSON.stringify(FEEDBACK) }] }),
+      jsonResponse({
+        content: [{ type: 'text', text: JSON.stringify(FEEDBACK) }],
+        usage: { input_tokens: 900, output_tokens: 300 },
+      }),
     )
 
     const result = await requestAiFeedback(
@@ -100,13 +127,32 @@ describe('Anthropic 协议', () => {
     expect(body.system).toContain('IELTS')
     expect(body.messages[0].role).toBe('user')
     expect(result.payload.overall).toBe(7)
+    expect(result.usage.totalTokens).toBe(1200)
+  })
+
+  it('推理强度 medium 时发送 thinking 预算且不放 temperature', async () => {
+    const spy = stubFetch(async () =>
+      jsonResponse({ content: [{ type: 'text', text: JSON.stringify(FEEDBACK) }] }),
+    )
+    await requestAiFeedback(
+      makeConfig({ protocol: 'anthropic', provider: 'anthropic', reasoning: 'medium' }),
+      gradeInput,
+    )
+    const [, init] = spy.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(String(init.body)) as Record<string, any>
+    expect(body.thinking).toEqual({ type: 'enabled', budget_tokens: 4096 })
+    expect(body.max_tokens).toBeGreaterThan(4096)
+    expect(body.temperature).toBeUndefined()
   })
 })
 
 describe('Gemini 协议', () => {
-  it('POST models/{model}:generateContent?key=，解析 candidates 文本', async () => {
+  it('POST models/{model}:generateContent?key=，解析 candidates 文本与 usageMetadata', async () => {
     const spy = stubFetch(async () =>
-      jsonResponse({ candidates: [{ content: { parts: [{ text: JSON.stringify(FEEDBACK) }] } }] }),
+      jsonResponse({
+        candidates: [{ content: { parts: [{ text: JSON.stringify(FEEDBACK) }] } }],
+        usageMetadata: { promptTokenCount: 800, candidatesTokenCount: 200, totalTokenCount: 1000 },
+      }),
     )
 
     const result = await requestAiFeedback(
@@ -123,22 +169,47 @@ describe('Gemini 协议', () => {
     expect(body.contents[0].parts[0].text).toContain('TITLE')
     expect(body.systemInstruction.parts[0].text).toContain('IELTS')
     expect(result.payload.overall).toBe(7)
+    expect(result.usage.totalTokens).toBe(1000)
+  })
+
+  it('推理强度 medium 时发送 thinkingConfig', async () => {
+    const spy = stubFetch(async () =>
+      jsonResponse({ candidates: [{ content: { parts: [{ text: JSON.stringify(FEEDBACK) }] } }] }),
+    )
+    await requestAiFeedback(
+      makeConfig({ protocol: 'gemini', provider: 'gemini', reasoning: 'medium' }),
+      gradeInput,
+    )
+    const [, init] = spy.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(String(init.body)) as Record<string, any>
+    expect(body.generationConfig.thinkingConfig).toEqual({ thinkingBudget: 4096 })
   })
 })
 
 describe('测试连接与错误映射', () => {
-  it('未启用时也能测试连接（配置尚未开启启用开关）', async () => {
+  it('未启用时也能测试连接，并返回模型与用量', async () => {
     stubFetch(async () =>
-      jsonResponse({ choices: [{ message: { content: 'pong' } }] }),
+      jsonResponse({
+        choices: [{ message: { content: 'pong' } }],
+        usage: { prompt_tokens: 20, completion_tokens: 1, total_tokens: 21 },
+      }),
     )
     const reply = await testAiConnection(makeConfig({ enabled: false }))
-    expect(reply).toBe('pong')
+    expect(reply.text).toBe('pong')
+    expect(reply.model).toBe('model-x')
+    expect(reply.usage.totalTokens).toBe(21)
   })
 
   it('HTTP 401 映射为 auth 错误', async () => {
     stubFetch(async () => jsonResponse({ error: 'bad key' }, 401))
     await expect(requestAiFeedback(makeConfig(), gradeInput)).rejects.toMatchObject({
       kind: 'auth',
+    })
+  })
+
+  it('未填写 Key 时抛 disabled 错误', async () => {
+    await expect(requestAiFeedback(makeConfig({ apiKey: '' }), gradeInput)).rejects.toMatchObject({
+      kind: 'disabled',
     })
   })
 
@@ -150,8 +221,8 @@ describe('测试连接与错误映射', () => {
   })
 })
 
-describe('音频转写', () => {
-  it('Anthropic 不支持转写，返回配置错误', async () => {
+describe('音频转写与发音', () => {
+  it('Anthropic 不支持转写，抛出 disabled', async () => {
     await expect(
       transcribeAudio(
         makeConfig({
@@ -162,7 +233,7 @@ describe('音频转写', () => {
         }),
         new Blob(['fake audio']),
       ),
-    ).rejects.toMatchObject({ kind: 'config' })
+    ).rejects.toMatchObject({ kind: 'disabled' })
   })
 
   it('Gemini 走 inline_data，返回转写文本', async () => {
@@ -170,7 +241,7 @@ describe('音频转写', () => {
       jsonResponse({ candidates: [{ content: { parts: [{ text: 'transcript text' }] } }] }),
     )
 
-    const text = await transcribeAudio(
+    const result = await transcribeAudio(
       makeConfig({
         protocol: 'gemini',
         provider: 'gemini',
@@ -185,6 +256,27 @@ describe('音频转写', () => {
     const parts = body.contents[0].parts as Array<Record<string, any>>
     expect(parts[1].inline_data.mime_type).toBe('audio/wav')
     expect(parts[1].inline_data.data).toBe('QUJD')
-    expect(text).toMatchObject({ text: 'transcript text' })
+    expect(result.text).toBe('transcript text')
+  })
+
+  it('OpenAI 音频模型接收 base64 WAV 并返回发音分', async () => {
+    const spy = stubFetch(async () =>
+      jsonResponse({
+        choices: [{ message: { content: '{"pronunciation": 6.5, "note": "连读不清"}' } }],
+        usage: { prompt_tokens: 300, completion_tokens: 40, total_tokens: 340 },
+      }),
+    )
+    const result = await requestPronunciationFeedback(
+      makeConfig({ audioModel: 'gpt-4o-audio-preview' }),
+      'QUJD',
+      'I enjoy reading.',
+    )
+    const [url, init] = spy.mock.calls[0] as [string, RequestInit]
+    expect(url).toBe('https://api.example.com/v1/chat/completions')
+    const body = JSON.parse(String(init.body)) as Record<string, any>
+    expect(body.model).toBe('gpt-4o-audio-preview')
+    expect(body.messages[1].content[1].input_audio.data).toBe('QUJD')
+    expect(result.score).toBe(6.5)
+    expect(result.usage.totalTokens).toBe(340)
   })
 })

@@ -53,9 +53,7 @@ export function DashboardPage() {
         <div>
           <p className="text-[11px] uppercase tracking-[0.22em] text-muted">{today}</p>
           <h1 className="mt-2 text-3xl font-semibold tracking-tight">今天从一篇练习开始</h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-            限时做完、立刻判分、把每一道错题记下来。这个工作台只做一件事：让练习留下证据。
-          </p>
+
         </div>
         <Link
           to="/reading"

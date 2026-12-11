@@ -30,9 +30,7 @@ export function WritingListPage() {
     <div className="mx-auto max-w-5xl px-10 py-10">
       <header className="mb-8">
         <h1 className="text-3xl font-semibold tracking-tight">写作</h1>
-        <p className="mt-2 text-sm text-muted">
-          计时写作 + 四维自评，按四项标准估算 Band；草稿自动保存在本地。
-        </p>
+
       </header>
 
       <TaskSection

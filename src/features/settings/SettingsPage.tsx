@@ -24,16 +24,28 @@ import {
 } from '@/lib/db/vocab'
 import { parseVocabPackFile, VocabPackValidationError } from '@/lib/content/vocab-pack'
 import { describeAiError, testAiConnection } from '@/lib/ai/client'
+import { usageSummary } from '@/lib/ai/cost'
 import {
   AI_PRESETS,
   PROTOCOL_LABELS,
+  REASONING_LABELS,
   applyPreset,
   presetById,
+  presetLabel,
   supportsAudioGrade,
+  supportsReasoning,
   supportsTranscription,
 } from '@/lib/ai/providers'
-import { getAiConfig, isAiConfigured, saveAiConfig } from '@/lib/db/settings'
-import type { AiConfig, AiProtocol, VocabPackMeta } from '@/lib/types'
+import {
+  getActiveProfileId,
+  getAiConfig,
+  getAiProfiles,
+  isAiConfigured,
+  saveAiConfig,
+  saveAiProfiles,
+  setActiveProfileId,
+} from '@/lib/db/settings'
+import type { AiConfig, AiProfile, AiProtocol, AiReasoningEffort, VocabPackMeta } from '@/lib/types'
 
 function formatBytes(bytes: number): string {
   if (!bytes) return '0 MB'
@@ -57,6 +69,9 @@ export function SettingsPage() {
   const [ai, setAi] = useState<AiConfig | null>(null)
   const [aiBusy, setAiBusy] = useState<'save' | 'test' | null>(null)
   const [aiMessage, setAiMessage] = useState<string | null>(null)
+  const [profiles, setProfiles] = useState<AiProfile[]>([])
+  const [profileName, setProfileName] = useState('')
+  const [activeProfile, setActiveProfile] = useState('')
 
   useEffect(() => {
     void listPacks()
@@ -67,6 +82,12 @@ export function SettingsPage() {
       .catch(() => {})
     void getAiConfig()
       .then(setAi)
+      .catch(() => {})
+    void getAiProfiles()
+      .then(setProfiles)
+      .catch(() => {})
+    void getActiveProfileId()
+      .then(setActiveProfile)
       .catch(() => {})
   }, [])
 
@@ -287,6 +308,56 @@ export function SettingsPage() {
     setAiMessage(null)
   }
 
+  async function handleLoadProfile(id: string) {
+    const profile = profiles.find((item) => item.id === id)
+    setActiveProfile(id)
+    if (!profile) return
+    setAi(profile.config)
+    setProfileName(profile.name)
+    setAiMessage(`已切换到配置「${profile.name}」`)
+    await setActiveProfileId(id).catch(() => {})
+  }
+
+  async function handleSaveProfile() {
+    if (!ai) return
+    const name = profileName.trim() || presetLabel(ai.provider)
+    const existing = profiles.find((item) => item.id === activeProfile)
+    const profile: AiProfile = {
+      id: existing?.id ?? `prof-${Date.now().toString(36)}`,
+      name,
+      config: ai,
+      updatedAt: Date.now(),
+    }
+    const next = existing ? profiles.map((item) => (item.id === profile.id ? profile : item)) : [...profiles, profile]
+    try {
+      await saveAiProfiles(next)
+      await setActiveProfileId(profile.id)
+      setProfiles(next)
+      setActiveProfile(profile.id)
+      setProfileName(name)
+      setAiMessage(`已保存为配置「${name}」，可在上方切换。`)
+    } catch (err) {
+      setAiMessage(`保存配置失败：${String(err)}`)
+    }
+  }
+
+  async function handleDeleteProfile() {
+    if (!activeProfile) return
+    const target = profiles.find((item) => item.id === activeProfile)
+    if (target && !window.confirm(`删除配置「${target.name}」？保存的 Key 也会一并删除。`)) return
+    const next = profiles.filter((item) => item.id !== activeProfile)
+    try {
+      await saveAiProfiles(next)
+      await setActiveProfileId('')
+      setProfiles(next)
+      setActiveProfile('')
+      setProfileName('')
+      setAiMessage('配置已删除；当前表单内容仍可继续使用。')
+    } catch (err) {
+      setAiMessage(`删除配置失败：${String(err)}`)
+    }
+  }
+
   async function handleAiSave() {
     if (!ai) return
     setAiBusy('save')
@@ -307,8 +378,10 @@ export function SettingsPage() {
     setAiMessage(null)
     try {
       // 用表单里的当前配置直接测试，不落库也不要求先启用
-      const echo = await testAiConnection(ai)
-      setAiMessage(`连接成功：${echo.slice(0, 60)}（配置尚未保存，确认无误后点「保存配置」）`)
+      const result = await testAiConnection(ai)
+      setAiMessage(
+        `连接成功 · ${result.model} 回复「${result.text}」 · ${usageSummary(result.usage, ai.pricing)}（配置尚未保存）`,
+      )
     } catch (err) {
       setAiMessage(`连接失败：${describeAiError(err)}`)
     } finally {
@@ -320,7 +393,6 @@ export function SettingsPage() {
     <div className="mx-auto max-w-3xl px-10 py-10">
       <header className="mb-6">
         <h1 className="text-3xl font-semibold tracking-tight">设置</h1>
-        <p className="mt-2 text-sm text-muted">数据、备份和这个工作台本身。</p>
       </header>
 
       {message && (
@@ -550,6 +622,50 @@ export function SettingsPage() {
           </div>
 
           {ai && (
+            <div className="mt-4 flex flex-wrap items-end gap-2 rounded-xl bg-paper px-3 py-3">
+              <label className="min-w-[170px] flex-1 text-[11px] text-muted">
+                已保存的配置
+                <select
+                  value={activeProfile}
+                  onChange={(event) => void handleLoadProfile(event.target.value)}
+                  className="mt-1 w-full rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                >
+                  <option value="">（当前表单）</option>
+                  {profiles.map((profile) => (
+                    <option key={profile.id} value={profile.id}>
+                      {profile.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="min-w-[170px] flex-1 text-[11px] text-muted">
+                配置名称
+                <input
+                  value={profileName}
+                  onChange={(event) => setProfileName(event.target.value)}
+                  placeholder="如：DeepSeek 主力 / 本地自建"
+                  className="mt-1 w-full rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => void handleSaveProfile()}
+                className="rounded-lg border border-line bg-panel px-3 py-1.5 text-[11px] text-ink transition-colors hover:border-accent hover:text-accent"
+              >
+                保存为配置
+              </button>
+              <button
+                type="button"
+                disabled={!activeProfile}
+                onClick={() => void handleDeleteProfile()}
+                className="rounded-lg border border-warn/30 px-3 py-1.5 text-[11px] text-warn transition-colors hover:bg-warn-soft disabled:opacity-40"
+              >
+                删除
+              </button>
+            </div>
+          )}
+
+          {ai && (
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <label className="text-[11px] text-muted">
                 服务提供方
@@ -640,10 +756,71 @@ export function SettingsPage() {
             </p>
           )}
 
+          {ai && (
+            <div className="mt-3 grid gap-3 rounded-xl bg-paper px-3 py-3 sm:grid-cols-2">
+              <label className="text-[11px] text-muted">
+                推理强度
+                <select
+                  value={ai.reasoning}
+                  onChange={(event) => updateAi({ reasoning: event.target.value as AiReasoningEffort })}
+                  disabled={!supportsReasoning(ai)}
+                  className="mt-1 w-full rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs text-ink outline-none focus:border-accent disabled:opacity-50"
+                >
+                  {(Object.keys(REASONING_LABELS) as AiReasoningEffort[]).map((effort) => (
+                    <option key={effort} value={effort}>
+                      {REASONING_LABELS[effort]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {ai.reasoning === 'custom' ? (
+                <label className="text-[11px] text-muted">
+                  思考预算（tokens）
+                  <input
+                    type="number"
+                    min={0}
+                    step={256}
+                    value={ai.thinkingBudget}
+                    onChange={(event) => updateAi({ thinkingBudget: Number(event.target.value) || 0 })}
+                    className="mt-1 w-full rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs tabular-nums text-ink outline-none focus:border-accent"
+                  />
+                </label>
+              ) : (
+                <p className="self-end text-[11px] leading-relaxed text-muted">
+                  OpenAI 协议发送 reasoning_effort；Anthropic / Gemini 发送对应思考预算 token。
+                </p>
+              )}
+              <label className="text-[11px] text-muted">
+                输入单价（USD / 1M tokens）
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  value={ai.pricing.inputPerM}
+                  onChange={(event) => updateAi({ pricing: { ...ai.pricing, inputPerM: Number(event.target.value) || 0 } })}
+                  className="mt-1 w-full rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs tabular-nums text-ink outline-none focus:border-accent"
+                />
+              </label>
+              <label className="text-[11px] text-muted">
+                输出单价（USD / 1M tokens）
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  value={ai.pricing.outputPerM}
+                  onChange={(event) => updateAi({ pricing: { ...ai.pricing, outputPerM: Number(event.target.value) || 0 } })}
+                  className="mt-1 w-full rounded-lg border border-line bg-panel px-2.5 py-1.5 text-xs tabular-nums text-ink outline-none focus:border-accent"
+                />
+              </label>
+              <p className="text-[11px] leading-relaxed text-muted sm:col-span-2">
+                单价只用于本地估算：测试连接与批改结果会显示本次大致 token 用量和按此单价计算的费用；设为 0 则只显示 tokens。
+              </p>
+            </div>
+          )}
+
           <p className="mt-3 text-[11px] leading-relaxed text-muted">
-            两个可选项都可以留空：留空「转写模型」时可手动输入作答文本做内容评分；留空「音频评估模型」时发音不做 AI 打分，
-            保留自评，并附上本地计算的语速、停顿等客观指标。选好预设后仍可修改任何字段；Anthropic 协议不支持音频，
-            口语请手填作答文本；自建服务注意浏览器直连需要 CORS。测试连接使用当前填写的配置，不会提前保存。
+            预设会自动填充协议、Base URL、最新默认模型与参考单价，选好后仍可改任何字段，模型名可手填。Anthropic 协议不支持音频，
+            口语请手填作答文本；自建服务与中转站注意浏览器直连需要 CORS。测试连接会用当前填写的配置真实请求一次模型，不会提前保存。
           </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -661,10 +838,10 @@ export function SettingsPage() {
               onClick={() => void handleAiTest()}
               className="rounded-lg border border-line bg-panel px-3.5 py-2 text-xs text-ink transition-colors hover:border-accent hover:text-accent disabled:opacity-60"
             >
-              {aiBusy === 'test' ? '测试中…' : '测试连接（不保存）'}
+              {aiBusy === 'test' ? '测试中…' : '测试连接'}
             </button>
             <span className="text-[11px] text-muted">
-              {ai && isAiConfigured(ai) ? '已配置，可在作文复盘页请求批改' : '未启用或配置不完整'}
+              {ai && isAiConfigured(ai) ? '已配置，可在写作 / 口语复盘页请求批改' : '未启用或配置不完整'}
             </span>
           </div>
 
@@ -728,18 +905,7 @@ export function SettingsPage() {
 
         <div className="rounded-2xl border border-line bg-panel p-5">
           <h2 className="text-sm font-medium text-ink">关于</h2>
-          <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-muted">
-            <li>版本 0.7.0 · 五模块（阅读 / 听力 / 词汇 / 写作 / 口语）+ 错题本 + 题库与词库导入 + 可配置多协议 AI 批改</li>
-            <li>词汇内置 148 词 · 7 主题，支持 SRS 复习、盲拼背诵与自定义词库导入；今日页含 7 天学习报告。</li>
-            <li>技术栈：React + Vite + TypeScript + Tailwind CSS + Dexie，纯前端、可离线。</li>
-            <li>
-              内置题库为本项目原创示例，只用于演示流程；正式备考请使用官方授权材料。
-            </li>
-          </ul>
-          <p className="mt-3 flex items-start gap-1.5 text-[11px] text-muted/80">
-            <Icon name="flag" size={13} className="mt-0.5 shrink-0" />
-            部署到 GitHub Pages：仓库自带的 Actions 工作流会自动设置 VITE_BASE 并生成 404.html，无需手改 vite.config.ts。
-          </p>
+          <p className="mt-2 text-xs text-muted">版本 0.8.0</p>
         </div>
       </section>
     </div>

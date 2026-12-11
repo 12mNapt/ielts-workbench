@@ -213,7 +213,7 @@ export function SpeakingPracticePage() {
   async function handleAiGrade() {
     if (!topic) return
     if (!aiConfig || !aiReady) {
-      setAiError('AI 功能未启用：请到「设置 → AI 作文批改」启用并填写接口，Key 只保存在本机。')
+      setAiError('AI 功能未启用：请到「设置 → AI 批改」启用并填写接口，Key 只保存在本机。')
       return
     }
     setAiBusy(true)
@@ -237,7 +237,7 @@ export function SpeakingPracticePage() {
       if (canAudioGrade && wavRef.current) {
         try {
           const pronunciation = await requestPronunciationFeedback(aiConfig, wavRef.current, text)
-          pronunciationScore = pronunciation.pronunciation
+          pronunciationScore = pronunciation.score
           pronunciationByAi = true
           if (pronunciation.note) setAiNotice(`发音由音频模型评估：${pronunciation.note}`)
         } catch (error) {

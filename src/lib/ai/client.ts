@@ -1,474 +1,551 @@
-import type { AiConfig, AiFeedbackPayload, SpeakingAiFeedbackPayload } from '@/lib/types'
-import { AiResponseError, buildGradeMessages, parseAiFeedback, roundBand, type GradeInput } from './prompt'
+import type { AiConfig, AiFeedbackPayload, AiUsage, SpeakingAiFeedbackPayload } from '@/lib/types'
+import { estimateCost } from './cost'
+import { buildGradeMessages, parseAiFeedback, AiResponseError, type GradeInput } from './prompt'
 import {
   buildSpeakingMessages,
   parsePronunciationScore,
   parseSpeakingFeedback,
-  type PronunciationScore,
   type SpeakingGradeInput,
 } from './speaking-prompt'
 import { decodeAudioBlob, encodeWav, toBase64 } from '@/lib/audio/wav'
 
-export type AiErrorKind = 'config' | 'auth' | 'rate' | 'network' | 'server' | 'format' | 'timeout'
+/** 对外抛出的 AI 调用错误；按类别给出可直接展示的提示。 */
+export type AiErrorKind = 'disabled' | 'auth' | 'not-found' | 'rate-limit' | 'timeout' | 'connect' | 'http' | 'parse'
 
 export class AiRequestError extends Error {
   readonly kind: AiErrorKind
-  readonly detail?: string
+  readonly status?: number
 
-  constructor(kind: AiErrorKind, message: string, detail?: string) {
+  constructor(kind: AiErrorKind, message: string, status?: number) {
     super(message)
     this.name = 'AiRequestError'
     this.kind = kind
-    this.detail = detail
+    this.status = status
   }
-}
-
-const TIMEOUT_MS = 90_000
-const TRANSCRIBE_TIMEOUT_MS = 120_000
-
-export interface AiFeedbackResult {
-  payload: AiFeedbackPayload
-  model: string
-}
-
-export interface SpeakingFeedbackResult {
-  payload: SpeakingAiFeedbackPayload
-  model: string
-}
-
-export interface TranscriptionResult {
-  text: string
-  durationSec?: number
-  model: string
-}
-
-type TextPart = { type: 'text'; text: string }
-type AudioPart = { type: 'input_audio'; input_audio: { data: string; format: string } }
-type ChatPart = TextPart | AudioPart
-type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string | ChatPart[] }
-
-interface ChatOptions {
-  /** 覆盖 config.model（转写/发音这类可选项各有自己的模型名） */
-  model?: string
-  maxTokens?: number
-  temperature?: number
-  /** 请求 JSON 输出：OpenAI 用 response_format，Gemini 用 responseMimeType，Anthropic 无对应参数。 */
-  json?: boolean
-}
-
-/**
- * 调用文本模型批改作文。
- * 统一走 chat()，按 config.protocol 适配 OpenAI / Anthropic / Gemini 三种请求格式。
- * 兼容失败：部分服务不支持 JSON 模式，解析失败时会去掉该参数重试一次。
- */
-export async function requestAiFeedback(config: AiConfig, input: GradeInput): Promise<AiFeedbackResult> {
-  assertReady(config, { requireEnabled: true })
-  const messages = buildGradeMessages(input) as ChatMessage[]
-
-  try {
-    const content = await chat(config, messages, { temperature: 0.2, maxTokens: 2048, json: true })
-    return { payload: parseAiFeedback(content), model: config.model }
-  } catch (error) {
-    if (error instanceof AiResponseError && error.kind === 'format') {
-      const content = await chat(config, messages, { temperature: 0.2, maxTokens: 2048, json: false })
-      return { payload: parseAiFeedback(content), model: config.model }
-    }
-    throw error
-  }
-}
-
-/**
- * 口语内容评分：把转写文本、题目与交付指标交给文本模型；
- * 发音分只在音频模型给过时才参与计算（否则为 null）。
- */
-export async function requestSpeakingFeedback(
-  config: AiConfig,
-  input: SpeakingGradeInput,
-): Promise<SpeakingFeedbackResult> {
-  assertReady(config, { requireEnabled: true })
-  const messages = buildSpeakingMessages(input) as ChatMessage[]
-
-  try {
-    const content = await chat(config, messages, { temperature: 0.2, maxTokens: 2048, json: true })
-    return {
-      payload: applyPronunciation(parseSpeakingFeedback(content, input.pronunciationByAi), input.pronunciationScore),
-      model: config.model,
-    }
-  } catch (error) {
-    if (error instanceof AiResponseError && error.kind === 'format') {
-      const content = await chat(config, messages, { temperature: 0.2, maxTokens: 2048, json: false })
-      return {
-        payload: applyPronunciation(parseSpeakingFeedback(content, input.pronunciationByAi), input.pronunciationScore),
-        model: config.model,
-      }
-    }
-    throw error
-  }
-}
-
-/** 音频模型给出的发音分优先于文本模型的推断。 */
-function applyPronunciation(
-  payload: SpeakingAiFeedbackPayload,
-  score: number | null | undefined,
-): SpeakingAiFeedbackPayload {
-  if (score == null) return payload
-  const pronunciation = roundBand(score)
-  const overall = roundBand(
-    (payload.criteria.fluency + payload.criteria.lexis + payload.criteria.grammar + pronunciation) / 4,
-  )
-  return {
-    ...payload,
-    overall,
-    criteria: { ...payload.criteria, pronunciation },
-    pronunciationByAi: true,
-  }
-}
-
-/**
- * 录音转写：
- * - OpenAI 兼容协议：POST /audio/transcriptions（whisper 等）；
- * - Gemini 协议：把录音转成 WAV 后作为 inline_data 交给模型转写；
- * - Anthropic 协议：不支持音频输入，抛 config 错误，调用方回落到「手动输入作答文本」。
- */
-export async function transcribeAudio(config: AiConfig, blob: Blob): Promise<TranscriptionResult> {
-  assertReady(config, { requireEnabled: true })
-  if (!config.transcribeModel) {
-    throw new AiRequestError('config', '尚未配置转写模型：设置 → AI 批改 → 转写模型（如 whisper-1 / gemini-2.5-flash）')
-  }
-
-  if (config.protocol === 'anthropic') {
-    throw new AiRequestError('config', 'Anthropic 协议不支持音频转写，请在口语页手动输入作答文本')
-  }
-
-  if (config.protocol === 'gemini') {
-    const base64 = await blobToWavBase64(blob)
-    const content = await chat(
-      config,
-      [
-        {
-          role: 'user',
-          content: [
-            { type: 'text', text: 'Transcribe the English speech in this audio verbatim. Return ONLY the transcript text, no commentary.' },
-            { type: 'input_audio', input_audio: { data: base64, format: 'wav' } },
-          ],
-        },
-      ],
-      { temperature: 0, maxTokens: 1024, model: config.transcribeModel },
-    )
-    const text = content.trim()
-    if (!text) throw new AiRequestError('format', '转写结果为空，可能没有检测到语音')
-    return { text, model: config.transcribeModel }
-  }
-
-  const form = new FormData()
-  form.append('file', blob, filenameFor(blob))
-  form.append('model', config.transcribeModel)
-  form.append('language', 'en')
-  form.append('response_format', 'verbose_json')
-
-  const data = await postForm(config, 'audio/transcriptions', form, TRANSCRIBE_TIMEOUT_MS)
-  const record = (data ?? {}) as Record<string, unknown>
-  const text = typeof record.text === 'string' ? record.text.trim() : ''
-  if (!text) throw new AiRequestError('format', '转写结果为空，可能没有检测到语音')
-
-  const duration = typeof record.duration === 'number' ? record.duration : undefined
-  return { text, durationSec: duration, model: config.transcribeModel }
-}
-
-/**
- * 可选：把音频交给支持音频输入的模型评发音。
- * OpenAI 用 input_audio，Gemini 用 inline_data；Anthropic 不支持，调用方会降级为「发音未评估」。
- */
-export async function requestPronunciationFeedback(
-  config: AiConfig,
-  wavBase64: string,
-  transcript: string,
-): Promise<PronunciationScore & { model: string }> {
-  assertReady(config, { requireEnabled: true })
-  if (!config.audioModel) {
-    throw new AiRequestError('config', '尚未配置音频评估模型（设置 → AI → 音频评估模型）')
-  }
-  if (config.protocol === 'anthropic') {
-    throw new AiRequestError('config', 'Anthropic 协议不支持音频评分，发音将保持未评估')
-  }
-
-  const system =
-    'You are an experienced IELTS Speaking examiner assessing PRONUNCIATION ONLY (0–9, 0.5 steps): clarity, stress, intonation, connected speech and intelligibility. Judge only what you hear. Return ONLY one JSON object: {"pronunciation":6.5,"note":"..."} — note is one short Chinese sentence.'
-
-  const userContent: ChatPart[] = [
-    {
-      type: 'text',
-      text: `Assess the pronunciation of this candidate answer. Reference transcript (for context only, do NOT score grammar or vocabulary): """${transcript.slice(0, 1200)}"""`,
-    },
-    { type: 'input_audio', input_audio: { data: wavBase64, format: 'wav' } },
-  ]
-
-  const content = await chat(
-    config,
-    [
-      { role: 'system', content: system },
-      { role: 'user', content: userContent },
-    ],
-    { temperature: 0, maxTokens: 200, json: true, model: config.audioModel },
-  )
-  return { ...parsePronunciationScore(content), model: config.audioModel }
-}
-
-/** 设置页「测试连接」：用表单里的未保存配置发一条极短请求，成功返回回显文本。 */
-export async function testAiConnection(config: AiConfig): Promise<string> {
-  assertReady(config, { requireEnabled: false })
-  const content = await chat(
-    config,
-    [
-      { role: 'system', content: 'Reply with the single word: pong' },
-      { role: 'user', content: 'ping' },
-    ],
-    { maxTokens: 16 },
-  )
-  return content.trim() || '连接成功'
 }
 
 export function describeAiError(error: unknown): string {
   if (error instanceof AiRequestError) return error.message
   if (error instanceof AiResponseError) return `AI 返回内容无法解析：${error.message}`
   if (error instanceof Error) return error.message
-  return String(error)
+  return '未知错误'
 }
 
-/* ---------------------------------------------------------------- 协议适配 */
-
-async function chat(config: AiConfig, messages: ChatMessage[], options: ChatOptions = {}): Promise<string> {
-  if (config.protocol === 'anthropic') return chatAnthropic(config, messages, options)
-  if (config.protocol === 'gemini') return chatGemini(config, messages, options)
-  return chatOpenAi(config, messages, options)
+function joinUrl(baseUrl: string, path: string): string {
+  return `${baseUrl.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
 }
 
-async function chatOpenAi(config: AiConfig, messages: ChatMessage[], options: ChatOptions): Promise<string> {
+function assertReady(config: AiConfig, requireEnabled = true): void {
+  if (requireEnabled && !config.enabled) {
+    throw new AiRequestError('disabled', 'AI 批改未启用：请在设置中打开「启用 AI 批改」并保存。')
+  }
+  if (requireEnabled && !config.apiKey.trim()) {
+    throw new AiRequestError('disabled', '未填写 API Key：请在设置中添加后保存。')
+  }
+  if (!config.baseUrl.trim()) {
+    throw new AiRequestError('disabled', '未填写 Base URL：请在设置中补全接口地址。')
+  }
+  if (!config.model.trim()) {
+    throw new AiRequestError('disabled', '未填写模型名：请在设置中选择或输入模型。')
+  }
+}
+
+/* ------------------------------------------------------------------ token 用量 */
+
+interface TokenUsage {
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+}
+
+interface ChatResult extends TokenUsage {
+  text: string
+  model: string
+}
+
+function usageFromOpenAi(json: unknown): TokenUsage {
+  const usage = (json as { usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } })?.usage
+  const promptTokens = usage?.prompt_tokens ?? 0
+  const completionTokens = usage?.completion_tokens ?? 0
+  const totalTokens = usage?.total_tokens ?? promptTokens + completionTokens
+  return { promptTokens, completionTokens, totalTokens }
+}
+
+function usageFromAnthropic(json: unknown): TokenUsage {
+  const usage = (json as { usage?: { input_tokens?: number; output_tokens?: number } })?.usage
+  const promptTokens = usage?.input_tokens ?? 0
+  const completionTokens = usage?.output_tokens ?? 0
+  return { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens }
+}
+
+function usageFromGemini(json: unknown): TokenUsage {
+  const usage = (
+    json as { usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number } }
+  )?.usageMetadata
+  const promptTokens = usage?.promptTokenCount ?? 0
+  const completionTokens = usage?.candidatesTokenCount ?? 0
+  const totalTokens = usage?.totalTokenCount ?? promptTokens + completionTokens
+  return { promptTokens, completionTokens, totalTokens }
+}
+
+/** 把 token 明细换算成带估算费用的 AiUsage（费用按配置里的单价，未知时 costUsd=0）。 */
+function withCost(tokens: TokenUsage, config: AiConfig): AiUsage {
+  return { ...tokens, costUsd: estimateCost(tokens, config.pricing) }
+}
+
+/* ------------------------------------------------------------------ 请求核心 */
+
+interface ChatMessage {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+interface ChatOptions {
+  model?: string
+  maxTokens?: number
+  temperature?: number
+  /** 要求返回 JSON（OpenAI response_format / Gemini responseMimeType）。 */
+  json?: boolean
+}
+
+function effortForOpenAi(config: AiConfig): 'low' | 'medium' | 'high' | undefined {
+  if (config.reasoning === 'none') return undefined
+  if (config.reasoning === 'low') return 'low'
+  if (config.reasoning === 'medium') return 'medium'
+  return 'high' // high 与 custom 都按高强度发送；OpenAI 协议不接受具体 token 预算
+}
+
+/** 实际发送的思考预算：none→0；low/medium/high→参考档位；custom→用户填写。 */
+function budgetFor(config: AiConfig): number {
+  if (config.reasoning === 'none') return 0
+  if (config.reasoning === 'custom') return Math.max(0, Math.round(config.thinkingBudget))
+  return config.reasoning === 'low' ? 1024 : config.reasoning === 'medium' ? 4096 : 16384
+}
+
+async function chat(config: AiConfig, messages: ChatMessage[], options: ChatOptions = {}): Promise<ChatResult> {
+  assertReady(config)
+  const model = options.model?.trim() || config.model.trim()
+  if (config.protocol === 'anthropic') return chatAnthropic(config, messages, { ...options, model })
+  if (config.protocol === 'gemini') return chatGemini(config, messages, { ...options, model })
+  return chatOpenAi(config, messages, { ...options, model })
+}
+
+async function chatOpenAi(
+  config: AiConfig,
+  messages: ChatMessage[],
+  options: ChatOptions & { model: string },
+): Promise<ChatResult> {
   const body: Record<string, unknown> = {
-    model: options.model ?? config.model,
-    temperature: options.temperature ?? 0.2,
+    model: options.model,
     messages,
+    max_tokens: options.maxTokens ?? 3000,
+    temperature: options.temperature ?? 0.3,
   }
-  if (options.maxTokens) body.max_tokens = options.maxTokens
   if (options.json) body.response_format = { type: 'json_object' }
+  const effort = effortForOpenAi(config)
+  if (effort) body.reasoning_effort = effort
 
-  const data = await postJson(
-    joinUrl(config.baseUrl, 'chat/completions'),
-    { 'Content-Type': 'application/json', Authorization: `Bearer ${config.apiKey}` },
-    body,
-  )
-  const choices = (data as { choices?: unknown }).choices
-  if (!Array.isArray(choices) || choices.length === 0) return ''
-  const message = (choices[0] as { message?: { content?: unknown } }).message
-  const content = message?.content
-  if (typeof content === 'string') return content
-  if (Array.isArray(content)) {
-    return content
-      .map((part) =>
-        part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string'
-          ? (part as { text: string }).text
-          : '',
+  let json: unknown
+  try {
+    json = await postJson(
+      joinUrl(config.baseUrl, 'chat/completions'),
+      body,
+      { Authorization: `Bearer ${config.apiKey.trim()}` },
+      options.json,
+    )
+  } catch (error) {
+    // 部分兼容服务不认 response_format，去掉后重试一次。
+    if (options.json && error instanceof AiRequestError && error.status === 400) {
+      delete body.response_format
+      json = await postJson(
+        joinUrl(config.baseUrl, 'chat/completions'),
+        body,
+        { Authorization: `Bearer ${config.apiKey.trim()}` },
+        false,
       )
-      .join('')
+    } else {
+      throw error
+    }
   }
-  return ''
+  const choice = (json as { choices?: { message?: { content?: unknown } }[] })?.choices?.[0]
+  const text = typeof choice?.message?.content === 'string' ? choice.message.content : ''
+  if (!text.trim()) throw new AiResponseError('empty', '模型没有返回文本内容')
+  return { text, model: options.model, ...usageFromOpenAi(json) }
 }
 
-async function chatAnthropic(config: AiConfig, messages: ChatMessage[], options: ChatOptions): Promise<string> {
+async function chatAnthropic(
+  config: AiConfig,
+  messages: ChatMessage[],
+  options: ChatOptions & { model: string },
+): Promise<ChatResult> {
   const system = messages
     .filter((message) => message.role === 'system')
-    .map((message) => (typeof message.content === 'string' ? message.content : textOf(message.content)))
+    .map((message) => message.content)
     .join('\n\n')
-
-  const turns = messages
+  const conversation = messages
     .filter((message) => message.role !== 'system')
-    .map((message) => {
-      const content =
-        typeof message.content === 'string'
-          ? message.content
-          : message.content
-              .filter((part): part is TextPart => part.type === 'text')
-              .map((part) => part.text)
-              .join('\n')
-      return { role: message.role === 'assistant' ? 'assistant' : 'user', content }
-    })
-
+    .map((message) => ({ role: message.role, content: message.content }))
+  const budget = budgetFor(config)
   const body: Record<string, unknown> = {
-    model: options.model ?? config.model,
-    max_tokens: options.maxTokens ?? 4096,
-    temperature: options.temperature ?? 0.2,
-    messages: turns,
+    model: options.model,
+    max_tokens: options.maxTokens ?? 3000,
+    messages: conversation,
   }
   if (system) body.system = system
+  if (budget > 0) {
+    body.thinking = { type: 'enabled', budget_tokens: budget }
+    // 开启 thinking 后 temperature 必须省略，且 max_tokens 需大于预算。
+    body.max_tokens = Math.max(Number(body.max_tokens), budget + 1024)
+  } else {
+    body.temperature = options.temperature ?? 0.3
+  }
 
-  const data = await postJson(
+  const json = (await postJson(
     joinUrl(config.baseUrl, 'messages'),
-    {
-      'Content-Type': 'application/json',
-      'x-api-key': config.apiKey,
-      'anthropic-version': '2023-06-01',
-    },
     body,
-  )
-  const blocks = (data as { content?: unknown }).content
-  if (!Array.isArray(blocks)) return ''
-  return blocks.map((block) => (block && typeof block === 'object' ? String((block as { text?: unknown }).text ?? '') : '')).join('')
+    { 'x-api-key': config.apiKey.trim(), 'anthropic-version': '2023-06-01' },
+    false,
+  )) as { content?: { type?: string; text?: string }[] }
+  const text = (json.content ?? [])
+    .filter((block) => block.type === 'text')
+    .map((block) => block.text ?? '')
+    .join('')
+  if (!text.trim()) throw new AiResponseError('empty', '模型没有返回文本内容')
+  return { text, model: options.model, ...usageFromAnthropic(json) }
 }
 
-async function chatGemini(config: AiConfig, messages: ChatMessage[], options: ChatOptions): Promise<string> {
+async function chatGemini(
+  config: AiConfig,
+  messages: ChatMessage[],
+  options: ChatOptions & { model: string },
+): Promise<ChatResult> {
   const system = messages
     .filter((message) => message.role === 'system')
-    .map((message) => (typeof message.content === 'string' ? message.content : textOf(message.content)))
+    .map((message) => message.content)
     .join('\n\n')
-
   const contents = messages
     .filter((message) => message.role !== 'system')
-    .map((message) => ({
-      role: message.role === 'assistant' ? 'model' : 'user',
-      parts:
-        typeof message.content === 'string'
-          ? [{ text: message.content }]
-          : message.content.map(geminiPart),
-    }))
-
+    .map((message) => ({ role: message.role === 'assistant' ? 'model' : 'user', parts: [{ text: message.content }] }))
   const generationConfig: Record<string, unknown> = {
-    temperature: options.temperature ?? 0.2,
-    maxOutputTokens: options.maxTokens ?? 4096,
+    temperature: options.temperature ?? 0.3,
+    maxOutputTokens: options.maxTokens ?? 3000,
   }
   if (options.json) generationConfig.responseMimeType = 'application/json'
+  const budget = budgetFor(config)
+  if (budget > 0) generationConfig.thinkingConfig = { thinkingBudget: budget }
 
-  const body: Record<string, unknown> = {
-    contents,
-    generationConfig,
-  }
+  const body: Record<string, unknown> = { contents, generationConfig }
   if (system) body.systemInstruction = { parts: [{ text: system }] }
 
-  const model = options.model ?? config.model
-  const endpoint = `${joinUrl(config.baseUrl, `models/${encodeURIComponent(model)}:generateContent`)}?key=${encodeURIComponent(config.apiKey)}`
-  const data = await postJson(endpoint, { 'Content-Type': 'application/json' }, body)
-
-  const candidates = (data as { candidates?: unknown }).candidates
-  if (!Array.isArray(candidates) || candidates.length === 0) return ''
-  const parts = (candidates[0] as { content?: { parts?: unknown } }).content?.parts
-  if (!Array.isArray(parts)) return ''
-  return parts
-    .map((part) => (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string' ? (part as { text: string }).text : ''))
-    .join('')
-}
-
-function geminiPart(part: ChatPart): Record<string, unknown> {
-  if (part.type === 'text') return { text: part.text }
-  return {
-    inline_data: {
-      mime_type: `audio/${part.input_audio.format}`,
-      data: part.input_audio.data,
-    },
+  const url = `${joinUrl(config.baseUrl, `models/${encodeURIComponent(options.model)}:generateContent`)}?key=${encodeURIComponent(
+    config.apiKey.trim(),
+  )}`
+  const json = (await postJson(url, body, {}, false)) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[]
+    usageMetadata?: unknown
   }
+  const text = (json.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? '').join('')
+  if (!text.trim()) throw new AiResponseError('empty', '模型没有返回文本内容')
+  return { text, model: options.model, ...usageFromGemini(json) }
 }
 
-function textOf(parts: ChatPart[]): string {
-  return parts
-    .filter((part): part is TextPart => part.type === 'text')
-    .map((part) => part.text)
-    .join('\n')
-}
-
-/* ------------------------------------------------------------------ 请求层 */
-
-async function postJson(url: string, headers: Record<string, string>, body: unknown, timeoutMs = TIMEOUT_MS): Promise<unknown> {
-  const response = await request(
+async function postJson(
+  url: string,
+  body: unknown,
+  headers: Record<string, string>,
+  expectJson: boolean | undefined,
+): Promise<unknown> {
+  return request(
     url,
-    { method: 'POST', headers, body: JSON.stringify(body) },
-    timeoutMs,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    },
+    expectJson,
   )
-  return parseJsonBody(response)
 }
 
-async function postForm(config: AiConfig, path: string, form: FormData, timeoutMs = TRANSCRIBE_TIMEOUT_MS): Promise<unknown> {
-  const response = await request(
-    joinUrl(config.baseUrl, path),
-    { method: 'POST', headers: { Authorization: `Bearer ${config.apiKey}` }, body: form },
-    timeoutMs,
-  )
-  return parseJsonBody(response)
+async function postForm(url: string, form: FormData, headers: Record<string, string>): Promise<unknown> {
+  return request(url, { method: 'POST', headers, body: form }, true)
 }
 
-async function request(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+async function request(url: string, init: RequestInit, expectJson: boolean | undefined): Promise<unknown> {
   const controller = new AbortController()
-  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs)
-
+  const timeout = globalThis.setTimeout(() => controller.abort(), 90_000)
   try {
     let response: Response
     try {
       response = await fetch(url, { ...init, signal: controller.signal })
     } catch (error) {
-      if (controller.signal.aborted) {
-        throw new AiRequestError('timeout', `AI 请求超时（${Math.round(timeoutMs / 1000)} 秒），请稍后重试`)
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        throw new AiRequestError('timeout', '请求超时（90 秒）。自建服务或中转站较慢，可重试一次。')
       }
       throw new AiRequestError(
-        'network',
-        'AI 请求失败：网络不可达或被浏览器 CORS 拦截。请确认 Base URL 正确且服务允许跨域。',
-        error instanceof Error ? error.message : undefined,
+        'connect',
+        `无法连接 ${url.replace(/\?.*$/, '')}。请确认 Base URL 可访问；浏览器直连时还需对方允许跨域（CORS），国内网络访问境外接口可能需要代理。`,
       )
     }
-
-    if (!response.ok) {
-      const detail = (await response.text().catch(() => '')).slice(0, 300)
-      throw httpError(response.status, detail)
+    if (!response.ok) throw await httpError(response)
+    if (expectJson === false) {
+      const text = await response.text()
+      try {
+        return JSON.parse(text) as unknown
+      } catch {
+        return { choices: [{ message: { content: text } }] } // 兜底为纯文本回复
+      }
     }
-    return response
+    const text = await response.text()
+    try {
+      return JSON.parse(text) as unknown
+    } catch {
+      throw new AiRequestError('http', `接口返回了非 JSON 内容：${text.slice(0, 200)}`)
+    }
   } finally {
-    globalThis.clearTimeout(timer)
+    globalThis.clearTimeout(timeout)
   }
 }
 
-async function parseJsonBody(response: Response): Promise<unknown> {
+async function httpError(response: Response): Promise<AiRequestError> {
+  let detail = ''
   try {
-    return await response.json()
+    const text = await response.text()
+    detail = text.slice(0, 300)
   } catch {
-    throw new AiRequestError('format', 'AI 服务返回的不是 JSON')
+    /* ignore */
+  }
+  if (response.status === 401 || response.status === 403) {
+    return new AiRequestError('auth', `鉴权失败（HTTP ${response.status}）：API Key 无效、过期或没有该模型权限。`, response.status)
+  }
+  if (response.status === 404) {
+    return new AiRequestError(
+      'not-found',
+      `接口或模型不存在（HTTP 404）：检查 Base URL 路径与模型名（如 /v1 是否重复或缺失）。`,
+      response.status,
+    )
+  }
+  if (response.status === 429) {
+    return new AiRequestError('rate-limit', '请求过于频繁或额度不足（HTTP 429），请稍后重试或检查账户余额。', response.status)
+  }
+  if (response.status >= 500) {
+    return new AiRequestError('http', `服务端错误（HTTP ${response.status}），可重试。${detail ? `\n${detail}` : ''}`, response.status)
+  }
+  return new AiRequestError('http', `请求失败（HTTP ${response.status}）：${detail || response.statusText}`, response.status)
+}
+
+/* ------------------------------------------------------------------ 对外能力 */
+
+export interface GradeResult<T> {
+  payload: T
+  model: string
+  usage: AiUsage
+}
+
+export async function requestAiFeedback(config: AiConfig, input: GradeInput): Promise<GradeResult<AiFeedbackPayload>> {
+  assertReady(config)
+  const { text, model, ...tokens } = await chat(config, buildGradeMessages(input), { json: true })
+  return { payload: parseAiFeedback(text), model, usage: withCost(tokens, config) }
+}
+
+export async function requestSpeakingFeedback(
+  config: AiConfig,
+  input: SpeakingGradeInput,
+): Promise<GradeResult<SpeakingAiFeedbackPayload>> {
+  assertReady(config)
+  const { text, model, ...tokens } = await chat(config, buildSpeakingMessages(input), { json: true })
+  const payload = parseSpeakingFeedback(text, Boolean(input.pronunciationByAi))
+  return { payload, model, usage: withCost(tokens, config) }
+}
+
+export interface PronunciationResult {
+  score: number
+  note: string
+  model: string
+  usage: AiUsage
+}
+
+const PRONUNCIATION_INSTRUCTION = `You are rating the PRONUNCIATION of an IELTS speaking answer from its audio. Reply with ONLY a JSON object: {"pronunciation": <number 0-9 in 0.5 steps>, "note": "<one short sentence in Chinese>"}. Judge intelligibility, word stress, rhythm and intonation. Be strict: most band 6-7 candidates should get 5.5-6.5.`
+
+export async function requestPronunciationFeedback(
+  config: AiConfig,
+  audio: Blob | string,
+  transcript: string,
+): Promise<PronunciationResult> {
+  assertReady(config)
+  if (!config.audioModel.trim()) {
+    throw new AiRequestError('disabled', '未配置音频模型：请在设置中填写支持音频输入的模型名。')
+  }
+  if (config.protocol === 'anthropic') {
+    throw new AiRequestError('disabled', 'Anthropic Messages 协议不支持音频输入；发音评估请改用「自评，或转写后 AI 评分」。')
+  }
+  const snippet = transcript.trim().slice(0, 1200)
+  const context = snippet ? `参考转写（仅帮助理解内容，不要据此加分）：${snippet}` : '（无转写参考，直接根据音频判分）'
+  const result =
+    config.protocol === 'gemini'
+      ? await pronunciationViaGemini(config, audio, context)
+      : await pronunciationViaOpenAi(config, audio, context)
+  const parsed = parsePronunciationScore(result.text)
+  return {
+    score: parsed.pronunciation,
+    note: parsed.note,
+    model: config.audioModel,
+    usage: withCost(result.usage, config),
   }
 }
 
-function httpError(status: number, detail: string): AiRequestError {
-  if (status === 401 || status === 403) {
-    return new AiRequestError('auth', 'API Key 无效或没有权限（401/403），请检查 Key 与模型权限', detail)
+async function pronunciationViaOpenAi(
+  config: AiConfig,
+  audio: Blob | string,
+  context: string,
+): Promise<{ text: string; usage: TokenUsage }> {
+  const audioBase64 = await audioToWavBase64(audio)
+  const body = {
+    model: config.audioModel,
+    messages: [
+      { role: 'system', content: `${PRONUNCIATION_INSTRUCTION}\n${context}` },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: '请给这段录音的发音打分，只返回 JSON。' },
+          { type: 'input_audio', input_audio: { data: audioBase64, format: 'wav' } },
+        ],
+      },
+    ],
   }
-  if (status === 404) {
-    return new AiRequestError('config', '接口不存在（404）：请检查 Base URL，通常需要以 /v1 结尾', detail)
-  }
-  if (status === 429) {
-    return new AiRequestError('rate', '请求过于频繁或额度不足（429），稍后再试', detail)
-  }
-  if (status >= 500) {
-    return new AiRequestError('server', `AI 服务出错（${status}），请稍后重试`, detail)
-  }
-  return new AiRequestError('format', `AI 请求被拒绝（${status}）`, detail)
+  const json = await postJson(
+    joinUrl(config.baseUrl, 'chat/completions'),
+    body,
+    { Authorization: `Bearer ${config.apiKey.trim()}` },
+    false,
+  )
+  const choice = (json as { choices?: { message?: { content?: unknown } }[] })?.choices?.[0]
+  const text = typeof choice?.message?.content === 'string' ? choice.message.content : ''
+  if (!text.trim()) throw new AiResponseError('empty', '音频模型没有返回内容')
+  return { text, usage: usageFromOpenAi(json) }
 }
 
-function assertReady(config: AiConfig, options: { requireEnabled: boolean }): void {
-  if (options.requireEnabled && !config.enabled) {
-    throw new AiRequestError('config', 'AI 功能尚未启用，请到设置里开启')
+async function pronunciationViaGemini(
+  config: AiConfig,
+  audio: Blob | string,
+  context: string,
+): Promise<{ text: string; usage: TokenUsage }> {
+  const audioBase64 = await audioToWavBase64(audio)
+  const body = {
+    systemInstruction: { parts: [{ text: `${PRONUNCIATION_INSTRUCTION}\n${context}` }] },
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          { text: '请给这段录音的发音打分，只返回 JSON。' },
+          { inline_data: { mime_type: 'audio/wav', data: audioBase64 } },
+        ],
+      },
+    ],
+    generationConfig: { temperature: 0.2, maxOutputTokens: 400 },
   }
-  if (!config.baseUrl) throw new AiRequestError('config', '缺少 Base URL')
-  if (!config.apiKey) throw new AiRequestError('config', '缺少 API Key')
-  if (!config.model) throw new AiRequestError('config', '缺少模型名称')
+  const url = `${joinUrl(config.baseUrl, `models/${encodeURIComponent(config.audioModel)}:generateContent`)}?key=${encodeURIComponent(
+    config.apiKey.trim(),
+  )}`
+  const json = (await postJson(url, body, {}, false)) as {
+    candidates?: { content?: { parts?: { text?: string }[] } }[]
+  }
+  const text = (json.candidates?.[0]?.content?.parts ?? []).map((part) => part.text ?? '').join('')
+  if (!text.trim()) throw new AiResponseError('empty', '音频模型没有返回内容')
+  return { text, usage: usageFromGemini(json) }
 }
 
-function joinUrl(base: string, path: string): string {
-  return `${base.replace(/\/+$/, '')}/${path.replace(/^\/+/, '')}`
+/* ------------------------------------------------------------------ 转写 */
+
+export interface TranscriptionResult {
+  text: string
+  durationSec: number
+  model: string
 }
 
-function filenameFor(blob: Blob): string {
-  const type = blob.type || 'audio/webm'
-  if (type.includes('webm')) return 'answer.webm'
-  if (type.includes('mp4') || type.includes('m4a')) return 'answer.mp4'
-  if (type.includes('ogg')) return 'answer.ogg'
-  if (type.includes('wav')) return 'answer.wav'
-  return 'answer.webm'
+export async function transcribeAudio(config: AiConfig, audio: Blob): Promise<TranscriptionResult> {
+  assertReady(config)
+  if (!config.transcribeModel.trim()) {
+    throw new AiRequestError('disabled', '未配置转写模型：可在设置中填写，或直接手动输入作答文本。')
+  }
+  if (config.protocol === 'anthropic') {
+    throw new AiRequestError('disabled', 'Anthropic Messages 协议不支持音频转写；可改用 OpenAI/Gemini，或手动输入作答文本。')
+  }
+  const startedAt = Date.now()
+
+  if (config.protocol === 'gemini') {
+    const base64 = await audioToWavBase64(audio)
+    const body = {
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: 'Transcribe this spoken IELTS speaking answer verbatim. Output only the transcript, no commentary.' },
+            { inline_data: { mime_type: 'audio/wav', data: base64 } },
+          ],
+        },
+      ],
+      generationConfig: { temperature: 0, maxOutputTokens: 2000 },
+    }
+    const url = `${joinUrl(config.baseUrl, `models/${encodeURIComponent(config.transcribeModel)}:generateContent`)}?key=${encodeURIComponent(
+      config.apiKey.trim(),
+    )}`
+    const json = (await postJson(url, body, {}, false)) as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[]
+    }
+    const text = (json.candidates?.[0]?.content?.parts ?? [])
+      .map((part) => part.text ?? '')
+      .join('')
+      .trim()
+    if (!text) throw new AiResponseError('empty', '转写结果为空')
+    return { text, model: config.transcribeModel, durationSec: Math.max(1, Math.round((Date.now() - startedAt) / 1000)) }
+  }
+
+  const extension = audio.type.includes('ogg') ? 'ogg' : audio.type.includes('mp4') ? 'm4a' : 'webm'
+  const form = new FormData()
+  form.append('file', audio, `answer.${extension}`)
+  form.append('model', config.transcribeModel)
+  form.append('language', 'en')
+  form.append('response_format', 'json')
+  const json = (await postForm(joinUrl(config.baseUrl, 'audio/transcriptions'), form, {
+    Authorization: `Bearer ${config.apiKey.trim()}`,
+  })) as { text?: string }
+  if (!json.text?.trim()) throw new AiResponseError('empty', '转写结果为空')
+  return {
+    text: json.text.trim(),
+    model: config.transcribeModel,
+    durationSec: Math.max(1, Math.round((Date.now() - startedAt) / 1000)),
+  }
 }
 
-async function blobToWavBase64(blob: Blob): Promise<string> {
-  const { pcm, sampleRate } = await decodeAudioBlob(blob)
+/* ------------------------------------------------------------------ 连接测试 */
+
+export interface ConnectionResult {
+  text: string
+  model: string
+  usage: AiUsage
+}
+
+/**
+ * 用当前填写的配置（允许尚未启用/未保存）发一条最小请求，真实跑通所选协议与模型。
+ * 用户点击「测试连接」时应该看到模型真实回复，而不是只校验格式。
+ */
+export async function testAiConnection(config: AiConfig): Promise<ConnectionResult> {
+  assertReady(config, false)
+  const { text, model, ...tokens } = await chat(
+    { ...config, enabled: true },
+    [
+      { role: 'system', content: '你是接口连通性测试助手。' },
+      { role: 'user', content: 'Reply with exactly: pong' },
+    ],
+    { maxTokens: 32, temperature: 0, json: false },
+  )
+  return { text: text.trim().slice(0, 120), model, usage: withCost(tokens, config) }
+}
+
+/* ------------------------------------------------------------------ 音频工具 */
+
+async function audioToWavBase64(source: Blob | string): Promise<string> {
+  if (typeof source === 'string') return source
+  const { pcm, sampleRate } = await decodeAudioBlob(source)
   return toBase64(encodeWav(pcm, sampleRate))
 }

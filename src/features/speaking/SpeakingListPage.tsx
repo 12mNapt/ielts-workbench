@@ -33,9 +33,7 @@ export function SpeakingListPage() {
     <div className="mx-auto max-w-5xl px-10 py-10">
       <header className="mb-8">
         <h1 className="text-3xl font-semibold tracking-tight">口语</h1>
-        <p className="mt-2 text-sm text-muted">
-          按 Part 1 / 2 / 3 分组练习，自带计时与可选录音（仅本页回放）；练习后按四项标准自评。
-        </p>
+
       </header>
 
       {SECTIONS.map((section) => (

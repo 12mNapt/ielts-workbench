@@ -285,6 +285,8 @@ export interface SpeakingAiFeedback {
   suggestions: AiSuggestion[]
   /** 发音是否由音频模型评估；false 时发音分数来自自评或未评估 */
   pronunciationByAi: boolean
+  /** 文本评分调用的 token 用量与估算费用 */
+  usage?: AiUsage
   createdAt: number
 }
 
@@ -333,9 +335,26 @@ export interface VocabPackMeta {
 /** AI 接口协议：决定请求体与鉴权方式（OpenAI 兼容 / Anthropic Messages / Gemini generateContent）。 */
 export type AiProtocol = 'openai' | 'anthropic' | 'gemini'
 
+/** 推理强度：none=关闭；custom 时用 thinkingBudget 的 token 数。 */
+export type AiReasoningEffort = 'none' | 'low' | 'medium' | 'high' | 'custom'
+
+/** 单次调用的 token 用量与按声明单价估算的费用（USD）。 */
+export interface AiUsage {
+  promptTokens: number
+  completionTokens: number
+  totalTokens: number
+  costUsd: number
+}
+
+/** 单价：每百万 token 的美元价格，仅用于本地估算展示。 */
+export interface AiPricing {
+  inputPerM: number
+  outputPerM: number
+}
+
 export interface AiConfig {
   enabled: boolean
-  /** 预设提供方 id（openai/anthropic/gemini/deepseek/openrouter/custom），只用于填充默认值 */
+  /** 预设提供方 id（openai/anthropic/gemini/deepseek/kimi/qwen/zhipu/minimax/openrouter/custom），只用于填充默认值 */
   provider: string
   protocol: AiProtocol
   /** 完整 Base URL（含 /v1 等路径前缀；自建服务也填这里） */
@@ -347,6 +366,20 @@ export interface AiConfig {
   transcribeModel: string
   /** 可选：支持音频输入的模型；OpenAI 走 input_audio，Gemini 走 inline_data；留空则发音不做 AI 评估 */
   audioModel: string
+  /** 推理强度：OpenAI/DeepSeek 用 reasoning_effort，Anthropic/Gemini 用思考预算 */
+  reasoning: AiReasoningEffort
+  /** 推理预算（token）：custom 时生效，也会作为 low/medium/high 的参考值 */
+  thinkingBudget: number
+  /** 用于本地估算费用的单价；0 表示未知，只显示 token 用量 */
+  pricing: AiPricing
+}
+
+/** 保存的一套 AI 配置（多套配置切换用）。 */
+export interface AiProfile {
+  id: string
+  name: string
+  config: AiConfig
+  updatedAt: number
 }
 
 export type AiSuggestionType = 'grammar' | 'lexis' | 'coherence' | 'task'
@@ -376,6 +409,8 @@ export interface AiFeedback {
   strengths: string[]
   improvements: string[]
   suggestions: AiSuggestion[]
+  /** 本次调用的 token 用量与估算费用（旧数据可能没有） */
+  usage?: AiUsage
   createdAt: number
 }
 

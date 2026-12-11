@@ -76,6 +76,7 @@ export async function saveEssayFeedback(
   essayId: string,
   payload: AiFeedbackPayload,
   model: string,
+  usage?: AiFeedback['usage'],
 ): Promise<AiFeedback> {
   const feedback: AiFeedback = {
     id: `fb-${essayId}-${Date.now().toString(36)}`,
@@ -83,6 +84,7 @@ export async function saveEssayFeedback(
     source: 'ai',
     model,
     ...payload,
+    usage,
     createdAt: Date.now(),
   }
   await db.feedbacks.put(feedback)

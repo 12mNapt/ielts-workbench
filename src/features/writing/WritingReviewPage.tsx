@@ -5,6 +5,7 @@ import { getAiConfig, isAiConfigured } from '@/lib/db/settings'
 import { WRITING_CRITERIA, type AiConfig, type AiCriteriaScores, type AiFeedback, type Essay } from '@/lib/types'
 import { WRITING_PROMPTS } from '@/content/writing'
 import { describeAiError, requestAiFeedback } from '@/lib/ai/client'
+import { usageSummary } from '@/lib/ai/cost'
 import { formatDateTime, formatDuration } from '@/lib/format'
 
 const SUGGESTION_LABELS: Record<string, string> = {
@@ -61,7 +62,7 @@ export function WritingReviewPage() {
         wordCount: essay.wordCount,
         minWords: prompt.minWords,
       })
-      const saved = await saveEssayFeedback(essay.id, result.payload, result.model)
+      const saved = await saveEssayFeedback(essay.id, result.payload, result.model, result.usage)
       setFeedback(saved)
     } catch (error) {
       setAiError(`AI 批改未完成，已保留自评结果：${describeAiError(error)}`)
@@ -143,8 +144,8 @@ export function WritingReviewPage() {
             <h2 className="mt-1 text-lg font-medium tracking-tight">AI 批改</h2>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
               {feedback
-                ? `由 ${feedback.model} 批改 · ${formatDateTime(feedback.createdAt)}`
-                : '接入你自己的 OpenAI 兼容接口后，会按官方四项标准批改并给出逐句修改建议。'}
+                ? `由 ${feedback.model} 批改 · ${formatDateTime(feedback.createdAt)}${feedback.usage ? ` · ${usageSummary(feedback.usage)}` : ''}`
+                : '接入你自己的 AI 接口后，会按官方四项标准批改并给出逐句修改建议。'}
             </p>
           </div>
           {configured && (
@@ -163,7 +164,7 @@ export function WritingReviewPage() {
           <p className="mt-4 rounded-xl bg-paper px-4 py-3 text-xs leading-relaxed text-muted">
             还没有配置 AI 接口。
             <Link to="/settings" className="mx-1 text-accent hover:underline">
-              去设置 → AI 作文批改
+              去设置 → AI 批改
             </Link>
             填入 Base URL、模型和 Key 即可使用；Key 只保存在本机浏览器。
           </p>

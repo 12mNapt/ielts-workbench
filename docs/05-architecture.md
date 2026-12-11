@@ -212,3 +212,14 @@ src/lib/
 - 能力分流：`supportsTranscription` / `supportsAudioGrade` 在 UI 层禁用不可用按钮；`transcribeAudio` 走 OpenAI `/audio/transcriptions` 或 Gemini `inline_data`（WAV 由 `lib/audio/wav.ts` 编码），Anthropic 明确抛错；`requestPronunciationFeedback` 同理（OpenAI `input_audio` / Gemini `inline_data`）。
 - 设置页「测试连接（不保存）」直接调用 `testAiConnection(config)`，不写 IndexedDB；保存才持久化，Key 明文仅本机。
 - 验证（2026-12-11）：单测 90 例（新增 `client.test.ts` 8 例，覆盖三协议请求体、鉴权/限流错误、JSON 抽取、Anthropic 转写拒斥、Gemini inline 转写）；E2E 25 项断言覆盖三种预设 + 自定义端点 + 测试连接不落盘 + bad-key 401 + 刷新持久化。
+
+## 12. v0.8 十家预设、推理参数与成本预估
+
+- `src/lib/ai/providers.ts` 扩为 **10 个预设**：OpenAI、Anthropic、Gemini、DeepSeek、Kimi、Qwen、智谱、MiniMax、OpenRouter、自定义。每个预设含 `baseUrl`、`defaultModel`（随各家最新版本维护）、`protocol`、`pricing {inputPerM,outputPerM}`、`reasoning` 能力标记与 `docs` 链接；`applyPreset` 整体填充并重置推理参数与单价，之后可逐项覆盖。
+- `src/lib/ai/cost.ts`：`estimateCost(tokens, pricing)`、`formatTokens`（1.2k 风格）、`formatCost`、`usageSummary(usage)`；所有 `AiUsage` 在客户端计算 `costUsd`（估算值，不参与计费逻辑）。
+- `src/lib/ai/client.ts` 返回结构化结果 `{ payload, model, usage }` 或 `{ text, durationSec, model }`；usage 解析逐协议：OpenAI `usage.prompt_tokens/completion_tokens`、Anthropic `usage.input_tokens/output_tokens`、Gemini `usageMetadata.promptTokenCount/candidatesTokenCount`。
+- 推理参数真实映射：`reasoning` 为 `none|low|medium|high|custom`，`thinkingBudget` 自定义预算；OpenAI 发 `reasoning_effort`（custom→high），Anthropic 发 `thinking: {type:'enabled', budget_tokens}` 且 `max_tokens` 自动上浮、省略 `temperature`，Gemini 发 `generationConfig.thinkingConfig.thinkingBudget`；被选中但不支持的预设只显示「不支持」。
+- 多套配置：settings 表键 `aiProfiles`（JSON 数组）与 `aiProfile`（当前 id）；`handleSaveProfile` 存快照，切换走 `handleLoadProfile` 覆盖整张表单，删除只移除档案。
+- 测试连接：`testAiConnection(config)` 允许 `enabled=false`，返回模型名、回复文本与 `usage`，UI 显示 `连接成功：… · 约 X tokens · ≈$Y`；不写 IndexedDB。
+- 设置页 AI 卡新增：服务提供方、协议、推理强度（custom 显示预算输入）、输入/输出单价、已保存配置行；「关于」卡只保留版本号；各页大标题下的说明性副标题与免责声明移除（中标题下的提示保留）。
+- 验证（v0.8）：`tsc` + `vite build` 通过；单测 **105 例**（14 文件，新增 client 13 / providers 6 / cost 4）；真实浏览器 E2E **13/13**：三协议测试连接（mock 5302）、配置档案保存/切换、请求体携带 `reasoning_effort` 与 thinking 预算、写作 AI 批改显示 token/费用、文案清理与关于卡版本号、0 运行时错误。

@@ -33,9 +33,7 @@ export function ListeningListPage() {
       <header className="mb-6 flex items-end justify-between gap-6">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">听力练习</h1>
-          <p className="mt-2 text-sm text-muted">
-            内置原创示例脚本，浏览器离线朗读；先听、再逐句精听，最后答题判分。
-          </p>
+
         </div>
         <div className="flex gap-1 rounded-xl border border-line bg-panel p-1">
           {FILTERS.map((item) => (
@@ -82,9 +80,7 @@ export function ListeningListPage() {
         </div>
       )}
 
-      <p className="mt-8 text-xs leading-relaxed text-muted/80">
-        说明：听力脚本为本项目原创，仅用于练习流程演示。想用真题音频，按「设置 → 题库」里的格式导入自己的题库包即可。
-      </p>
+
     </div>
   )
 }

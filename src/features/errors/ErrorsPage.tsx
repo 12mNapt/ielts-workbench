@@ -91,9 +91,7 @@ export function ErrorsPage() {
       <header className="mb-6 flex items-end justify-between gap-6">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">错题本</h1>
-          <p className="mt-2 text-sm text-muted">
-            自动收录每一次答错的题。标错因、写一句话，比再刷十篇更有效。
-          </p>
+
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Link

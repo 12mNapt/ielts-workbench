@@ -47,9 +47,7 @@ export function VocabPage() {
       <header className="mb-6 flex flex-wrap items-end justify-between gap-6">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">词汇</h1>
-          <p className="mt-2 text-sm text-muted">
-            雅思高频学术词，按间隔重复安排复习；本地存储，无需登录。
-          </p>
+
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Link
