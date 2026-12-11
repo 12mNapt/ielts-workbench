@@ -219,3 +219,9 @@
 | 全局 · 页面标题 | 移除大标题下的说明性副标题与免责声明；保留中标题下的小提示（如「Task 2 议论文 · 250 词以上 · 建议 40 分钟」） |
 | /writing/$essayId/review | AI 批改结果下方显示本次 token 用量与预估费用（估算） |
 | /speaking/$topicId | AI 评分结果同样显示用量与预估费用；能力提示按协议给出 |
+
+## 13. v0.9 页面增量：可安装 PWA（2026-12-11）
+
+- 设置 → 关于 卡新增 `InstallApp` 组件（`src/features/settings/InstallApp.tsx`）：监听 `beforeinstallprompt`，显示「安装到电脑」按钮；已安装（`display-mode: standalone`）时显示「当前已在应用窗口中运行（已安装）」；否则给出 Edge/Chrome 的地址栏安装说明。
+- 其余页面无改动；安装后以独立窗口启动，路由、数据与备份行为不变。
+- manifest 的 `start_url`/`scope` 使用相对 `.`，在 GitHub Pages 的 `/<仓库名>/` 子路径下同样可安装。

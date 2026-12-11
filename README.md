@@ -3,7 +3,7 @@
 一个**完全本地运行**的雅思备考工作台：阅读、听力、词汇、写作、口语五个模块 + 错题本 + 学习报告，做练习、限时交卷、看 Band、复盘定位、逐题标错因，数据只存在你自己的浏览器里（IndexedDB）。
 不需要注册、不需要服务器；克隆下来 `npm ci && npm run dev` 即可使用，**内置原创题库、148 词词库、写作题与口语话题，开箱即完整**。
 
-> Local-first · 离线可用 · 无账号 · 一键备份 · 可选自带 Key 的 AI 批改
+> Local-first · 离线可用 · 无账号 · 一键备份 · 可选自带 Key 的 AI 批改 · 可安装为桌面应用（PWA）
 
 ![今日页与学习报告](docs/screenshots/dashboard-report.png)
 ![阅读练习](docs/screenshots/practice.png)
@@ -12,7 +12,7 @@
 ![多协议 AI 配置](docs/screenshots/ai-providers.png)
 ![口语](docs/screenshots/speaking.png)
 
-## 当前状态：v0.8 · 五模块完整 + 十家 AI 预设 / 多协议 / 多配置（含推理参数与成本预估）+ 学习报告
+## 当前状态：v0.9 · 五模块完整 + 十家 AI 预设 / 多协议 / 多配置（含推理参数与成本预估）+ 学习报告 + 可安装 PWA
 
 | 模块 | 内容 |
 |---|---|
@@ -28,6 +28,7 @@
 | 题库 / 词库 | 设置页导入 / 导出 / 删除 JSON 题库包与 JSON/CSV 词库包；内置模板；重新导入保留练习记录与复习进度 |
 | AI 批改 | 设置里选服务提供方（十种预设 + 自定义）或改协议与 Base URL，**保存前可测试连接并显示 token 用量与预估费用**；可调推理强度（含自定义思考预算）；支持多套配置保存/切换；写作复盘可请求批改；口语练习可「转写 + AI 评分」。失败自动回落自评并展示原因 |
 | 设置 | 本机数据用量、词库管理、十家 AI 预设（多配置档案 / 推理参数 / 单价估算 / 连通性测试）、导出/导入 JSON 备份、清空数据 |
+| 应用形态 | 浏览器直接使用；可安装为独立窗口应用（PWA），离线缓存 + 自动更新，设置页一键安装 |
 
 ## 开箱即用
 
@@ -56,6 +57,7 @@ npm run dev     # http://localhost:5173
 | 写作 / 口语 rubric 自评 | 完全离线 |
 | 写作 AI 批改、口语 AI 评分 | 需要网络 + 任一兼容 OpenAI / Anthropic / Gemini 协议的服务（官方、中转站或自部署，可选） |
 | 题库 / 词库导入 | 完全离线 |
+| 安装为应用（PWA）并离线使用 | 首次安装需联网，之后完全离线 |
 
 ### 验收「克隆即完整」
 
@@ -63,6 +65,21 @@ npm run dev     # http://localhost:5173
 git clone <仓库地址> /tmp/ielts-check && cd /tmp/ielts-check
 npm ci && npm run build && npm run preview   # 打开提示的地址走一遍上面 5 步
 ```
+
+## 安装到电脑（PWA，Windows 优先）
+
+工作台可以像普通桌面应用一样装到 Windows（以及 Edge/Chrome 支持的平台），不必装 Node：
+
+1. 用 **Edge 或 Chrome** 打开部署好的地址（或本地 `npm run preview` 的地址）；
+2. 点地址栏右侧的**安装**图标（或 `…` 菜单 → 应用 → 安装此站点）；也可以打开 **设置 → 关于 → 安装到电脑**；
+3. 安装后从开始菜单独立启动，没有地址栏；首次打开后资源已缓存，**断网也能完整做题**。
+
+要点：
+
+- **数据仍在浏览器 Profile 的 IndexedDB 里**。应用窗口和浏览器窗口共享同一份数据；卸载应用不会删除数据，但「清除浏览数据」会，请定期用 设置 → 备份；
+- 更新是自动的：新版发布后，下次打开应用时由 Service Worker 接管（刷新即生效）；
+- 图标、启动色、独立窗口已配置好（`manifest.webmanifest` + `sw.js`），GitHub Pages 子路径下同样可用；
+- 后续桌面化路线（Windows 安装包、系统凭据库存 Key、Tauri）见 [桌面应用路线](docs/06-desktop-plan.md)。
 
 ## 内置内容
 
@@ -153,7 +170,7 @@ npm ci && npm run build && npm run preview   # 打开提示的地址走一遍上
 
 ## 技术栈
 
-React 19 · TypeScript · Vite · Tailwind CSS 4 · Dexie (IndexedDB) · TanStack Router · Vitest · 十家 AI 预设 + 多协议适配（OpenAI / Anthropic / Gemini）+ 推理参数与 token 成本估算
+React 19 · TypeScript · Vite · Tailwind CSS 4 · Dexie (IndexedDB) · TanStack Router · Vitest · PWA（vite-plugin-pwa / Workbox）· 十家 AI 预设 + 多协议适配（OpenAI / Anthropic / Gemini）+ 推理参数与 token 成本估算
 
 ## 目录结构
 
@@ -184,7 +201,9 @@ npm run preview   # 预览构建产物
 npm run test      # 单元测试（当前 105 例）
 ```
 
-真实浏览器端到端（Playwright 风格 CDP 脚本，不在仓库内分发）覆盖：阅读/听力闭环、题库导入与删除、写作自评、口语录音与 AI 评分、词库导入、背诵模式、学习报告、十家 AI 预设（OpenAI / Anthropic / Gemini / 自建端点 + 测试连接 + 坏 Key 401）、多配置档案切换、推理参数真实发送、token/费用提示、页面文案清理。
+真实浏览器端到端（Playwright 风格 CDP 脚本，不在仓库内分发）覆盖：阅读/听力闭环、题库导入与删除、写作自评、口语录音与 AI 评分、词库导入、背诵模式、学习报告、十家 AI 预设（OpenAI / Anthropic / Gemini / 自建端点 + 测试连接 + 坏 Key 401）、多配置档案切换、推理参数真实发送、token/费用提示、页面文案清理、PWA 安装与断网刷新。
+
+PWA 与 Pages 子路径另有探针验证：安装条件（`getInstallabilityErrors` 为空）、Service Worker 激活、断网刷新、`/ielts-workbench/` 子路径下的 manifest / 图标 / 资源路径。
 
 ## 部署到 GitHub Pages
 
@@ -206,7 +225,7 @@ VITE_BASE=/ielts-workbench/ npm run build && npm run preview
 ```bash
 git init
 git add .
-git commit -m "feat: 雅思学习工作台 v0.8（十家 AI 预设 · 多协议多配置 · 推理参数与成本预估 · 页面文案精简）"
+git commit -m "feat: 雅思学习工作台 v0.9（可安装 PWA · 十家 AI 预设 · 多协议多配置 · 推理参数与成本预估）"
 git branch -M main
 git remote add origin https://github.com/<用户名>/<仓库名>.git
 git push -u origin main
@@ -221,6 +240,7 @@ git push -u origin main
 | [数据模型](docs/03-data-model.md) | 实体、字段、IndexedDB 表与索引、迁移策略 |
 | [内容格式](docs/04-content-schema.md) | 题库/词库包 schema、导入校验规则、判分规则、分数换算表 |
 | [技术架构](docs/05-architecture.md) | 目录结构、分层、核心算法、AI 集成、部署 |
+| [桌面应用路线](docs/06-desktop-plan.md) | PWA 现状与验证、Tauri 2（Windows 优先）方案、分发与凭据库计划、风险兜底 |
 
 ## 路线图
 
@@ -233,7 +253,10 @@ git push -u origin main
 - [x] M4c 7 天学习报告（趋势 / 模块强度 / 错因 / 建议）
 - [x] M4d 十家 AI 预设（OpenAI / Anthropic / Gemini / DeepSeek / Kimi / Qwen / 智谱 / MiniMax / OpenRouter / 自定义）+ 三协议适配 + 测试连接
 - [x] M4e 多配置档案、推理强度与思考预算、输入输出单价与 token 费用预估、页面副标题与免责声明精简
-- [ ] M4b 更多原创套题、40 题整卷换算
+- [x] M4b 词汇前缀搜索（只匹配单词开头，不再全文模糊）
+- [ ] M4b2 更多原创套题、40 题整卷换算
+- [x] M7 可安装 PWA（离线缓存 / 自动更新 / 安装入口 / Pages 子路径验证）
+- [ ] M8 Tauri 桌面版（Windows 优先、GitHub Releases 安装包、系统凭据库存 Key）
 - [ ] M5 GitHub Pages 正式上线
 - [ ] M6 完整模考模式、更细的统计趋势、导入音频自动转写
 

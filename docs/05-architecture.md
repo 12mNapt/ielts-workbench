@@ -223,3 +223,11 @@ src/lib/
 - 测试连接：`testAiConnection(config)` 允许 `enabled=false`，返回模型名、回复文本与 `usage`，UI 显示 `连接成功：… · 约 X tokens · ≈$Y`；不写 IndexedDB。
 - 设置页 AI 卡新增：服务提供方、协议、推理强度（custom 显示预算输入）、输入/输出单价、已保存配置行；「关于」卡只保留版本号；各页大标题下的说明性副标题与免责声明移除（中标题下的提示保留）。
 - 验证（v0.8）：`tsc` + `vite build` 通过；单测 **105 例**（14 文件，新增 client 13 / providers 6 / cost 4）；真实浏览器 E2E **13/13**：三协议测试连接（mock 5302）、配置档案保存/切换、请求体携带 `reasoning_effort` 与 thinking 预算、写作 AI 批改显示 token/费用、文案清理与关于卡版本号、0 运行时错误。
+
+## 13. v0.9 PWA 实现（vite-plugin-pwa）
+
+- `vite.config.ts` 接入 `VitePWA`：`registerType: 'autoUpdate'`、`includeAssets: ['icon.svg']`；manifest 含名称/短名、`start_url: '.'`、`scope: '.'`、`display: 'standalone'`、`theme_color #1f6f5c`、`background_color #f7f5f0`、`lang: 'zh-CN'`、192/512 图标与 maskable 512；Workbox `generateSW` 预缓存 js/css/html/svg/png/woff2，`navigateFallback: 'index.html'`，`cleanupOutdatedCaches` + `clientsClaim` + `skipWaiting`。
+- `src/main.tsx` 调用 `registerSW({ immediate: true })`；`src/vite-env.d.ts` 提供 `virtual:pwa-register` 类型。
+- 图标：`public/icon.svg` 为源文件，`public/icons/icon-{32,180,192,512}.png` 由 headless Edge 渲染生成；`index.html` 补 `theme-color`、`apple-touch-icon`、favicon 与 iOS meta。
+- 验证（v0.9）：单测 105 例 + `npm run build` 通过；PWA 探针 9/9（页面渲染、manifest 识别、`getInstallabilityErrors` 为空、SW 注册并控制页面、刷新、断网刷新仍完整渲染）；GitHub Pages 子路径探针 8/8（首页、manifest 链接、assets 子路径、sw.js、start_url/scope、图标相对路径、图标可访问）。
+- 桌面化路线（Windows 安装包、系统凭据库、Tauri）见 `docs/06-desktop-plan.md`。
