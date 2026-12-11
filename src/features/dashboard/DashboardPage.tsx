@@ -36,7 +36,7 @@ export function DashboardPage() {
       <header className="mb-8 flex items-end justify-between gap-6">
         <div>
           <p className="text-[11px] uppercase tracking-[0.22em] text-muted">{today}</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight">今天从一篇阅读开始</h1>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight">今天从一篇练习开始</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
             限时做完、立刻判分、把每一道错题记下来。这个工作台只做一件事：让练习留下证据。
           </p>
@@ -68,7 +68,7 @@ export function DashboardPage() {
             <Stat
               label="最好 Band"
               value={data.overview.bestBand ? formatBand(data.overview.bestBand) : '—'}
-              hint="阅读 · 学术类"
+              hint="阅读 · 听力"
             />
             <Stat
               label="待攻克错题"
@@ -90,38 +90,26 @@ export function DashboardPage() {
             {data.recent.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-line bg-panel/60 px-8 py-12 text-center">
                 <p className="text-sm text-muted">还没有练习记录。</p>
-                <Link
-                  to="/reading"
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl border border-line bg-panel px-4 py-2 text-sm text-ink transition-colors hover:border-accent hover:text-accent"
-                >
-                  <Icon name="book" size={16} /> 选一篇开始
-                </Link>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <Link
+                    to="/reading"
+                    className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel px-4 py-2 text-sm text-ink transition-colors hover:border-accent hover:text-accent"
+                  >
+                    <Icon name="book" size={16} /> 做一篇阅读
+                  </Link>
+                  <Link
+                    to="/listening"
+                    className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel px-4 py-2 text-sm text-ink transition-colors hover:border-accent hover:text-accent"
+                  >
+                    <Icon name="headphones" size={16} /> 做一套听力
+                  </Link>
+                </div>
               </div>
             ) : (
               <ul className="overflow-hidden rounded-2xl border border-line bg-panel">
-                {data.recent.map(({ attempt, testTitle }) => (
-                  <li key={attempt.id}>
-                    <Link
-                      to="/reading/$testId/review/$attemptId"
-                      params={{ testId: attempt.testId, attemptId: attempt.id }}
-                      className="flex items-center gap-4 border-b border-line px-5 py-4 transition-colors last:border-b-0 hover:bg-paper"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-ink">{testTitle}</p>
-                        <p className="mt-1 text-xs text-muted">{formatDateTime(attempt.submittedAt)}</p>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-sm tabular-nums text-ink">
-                          {attempt.rawScore} / {attempt.total}
-                        </p>
-                        <p className="mt-1 text-xs tabular-nums text-muted">
-                          Band {formatBand(attempt.band)}
-                        </p>
-                      </div>
-                      <span className="text-muted" aria-hidden="true">
-                        →
-                      </span>
-                    </Link>
+                {data.recent.map((attempt) => (
+                  <li key={attempt.attempt.id}>
+                    <RecentRow {...attempt} />
                   </li>
                 ))}
               </ul>
@@ -130,6 +118,46 @@ export function DashboardPage() {
         </>
       )}
     </div>
+  )
+}
+
+function RecentRow({ attempt, testTitle }: RecentAttempt) {
+  const params = { testId: attempt.testId, attemptId: attempt.id }
+  const className =
+    'flex items-center gap-4 border-b border-line px-5 py-4 transition-colors last:border-b-0 hover:bg-paper'
+  const content = (
+    <>
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-paper text-muted">
+        <Icon name={attempt.subject === 'listening' ? 'headphones' : 'book'} size={15} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium text-ink">{testTitle}</p>
+        <p className="mt-1 flex items-center gap-2 text-xs text-muted">
+          <span>{attempt.subject === 'listening' ? '听力' : '阅读'}</span>
+          <span aria-hidden="true">·</span>
+          <span>{formatDateTime(attempt.submittedAt)}</span>
+        </p>
+      </div>
+      <div className="text-right">
+        <p className="text-sm tabular-nums text-ink">
+          {attempt.rawScore} / {attempt.total}
+        </p>
+        <p className="mt-1 text-xs tabular-nums text-muted">Band {formatBand(attempt.band)}</p>
+      </div>
+      <span className="text-muted" aria-hidden="true">
+        →
+      </span>
+    </>
+  )
+
+  return attempt.subject === 'listening' ? (
+    <Link to="/listening/$testId/review/$attemptId" params={params} className={className}>
+      {content}
+    </Link>
+  ) : (
+    <Link to="/reading/$testId/review/$attemptId" params={params} className={className}>
+      {content}
+    </Link>
   )
 }
 

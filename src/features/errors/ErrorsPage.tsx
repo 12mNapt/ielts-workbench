@@ -95,12 +95,20 @@ export function ErrorsPage() {
             自动收录每一次答错的题。标错因、写一句话，比再刷十篇更有效。
           </p>
         </div>
-        <Link
-          to="/reading"
-          className="shrink-0 rounded-xl border border-line bg-panel px-4 py-2 text-sm text-ink transition-colors hover:border-accent hover:text-accent"
-        >
-          去练习
-        </Link>
+        <div className="flex shrink-0 items-center gap-2">
+          <Link
+            to="/reading"
+            className="rounded-xl border border-line bg-panel px-3.5 py-2 text-sm text-ink transition-colors hover:border-accent hover:text-accent"
+          >
+            做阅读
+          </Link>
+          <Link
+            to="/listening"
+            className="rounded-xl border border-line bg-panel px-3.5 py-2 text-sm text-ink transition-colors hover:border-accent hover:text-accent"
+          >
+            做听力
+          </Link>
+        </div>
       </header>
 
       {loading && <p className="text-sm text-muted">正在读取错题…</p>}
@@ -113,13 +121,21 @@ export function ErrorsPage() {
       {!loading && !loadError && items.length === 0 && (
         <div className="rounded-2xl border border-dashed border-line bg-panel/60 px-8 py-14 text-center">
           <p className="text-sm text-muted">错题本还是空的。</p>
-          <p className="mt-1 text-xs text-muted/80">做完一篇阅读并提交，答错的题会自动出现在这里。</p>
-          <Link
-            to="/reading"
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
-          >
-            <Icon name="book" size={16} /> 做第一篇阅读
-          </Link>
+          <p className="mt-1 text-xs text-muted/80">做完一篇阅读或一套听力并提交，答错的题会自动出现在这里。</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <Link
+              to="/reading"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-4 py-2 text-sm font-medium text-white hover:bg-accent/90"
+            >
+              <Icon name="book" size={16} /> 做阅读
+            </Link>
+            <Link
+              to="/listening"
+              className="inline-flex items-center gap-2 rounded-xl border border-line bg-panel px-4 py-2 text-sm text-ink hover:border-accent hover:text-accent"
+            >
+              <Icon name="headphones" size={16} /> 做听力
+            </Link>
+          </div>
         </div>
       )}
 
@@ -222,6 +238,9 @@ export function ErrorsPage() {
               >
                 <div className="flex items-center justify-between gap-3">
                   <p className="min-w-0 truncate text-[11px] text-muted">
+                    <span className="mr-1.5 rounded bg-paper px-1.5 py-0.5 text-[10px] text-muted">
+                      {row.subject === 'listening' ? '听力' : '阅读'}
+                    </span>
                     {row.testTitle} · 第 {row.question.order} 题 ·{' '}
                     {QUESTION_TYPE_LABELS[row.question.type]} · {formatRelative(row.error.createdAt)}
                   </p>

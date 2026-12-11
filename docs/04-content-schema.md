@@ -30,6 +30,33 @@
 
 导入器必须校验：`schemaVersion` ≤ 当前支持版本、`subjects` 计数与文件实际条数一致、题目 `id` 全局唯一、每题必须有可判分的 `answer`。**任一条不通过则整包拒绝，不写入半份数据。**
 
+### 1.1 已实现的导入器（v0.2，单文件 JSON）
+
+上面的多文件 manifest 是长期设计；当前实现先支持**单文件 JSON 包**，逻辑在 `src/lib/content/pack.ts`，UI 在「设置 → 题库」：
+
+```json
+{
+  "app": "ielts-workbench-pack",
+  "schemaVersion": 1,
+  "id": "my-pack-v1",
+  "name": "我的题库",
+  "version": "1.0.0",
+  "description": "可选",
+  "license": "CC-BY-4.0（可选）",
+  "tests": [
+    { "test": { "id": "r1", "subject": "reading", "title": "...", "difficulty": 3, "durationSec": 1200, "passage": [], "tags": [] },
+      "questions": [ { "id": "r1-q1", "order": 1, "type": "tfng", "prompt": "...", "answer": "true" } ] }
+  ]
+}
+```
+
+- 模板文件：`public/ielts-pack-template.json`；设置页可直接下载。
+- 校验规则：`app` 必须等于 `ielts-workbench-pack`；支持版本 1；包 id / 套题 id / 题目 id 均全局唯一；阅读必须有 `passage`，听力必须有 `audio.src`（`tts:<id>` 表示用浏览器合成）与 `transcript`；每题 `answer` 必填；同一包内阅读题号与听力题号都要求 1 起连续。
+- 包 id `pack-builtin-v1` 为内置题库保留，导入时会被拒绝。
+- 导入成功后题目写入 Dexie v2 的 `tests / listeningTests / questions / listeningQuestions` 表，套题带 `packId`；重新导入同 id 会替换题目内容、**保留已有练习记录与错题**（题目 id 不变时复盘照常可看；指向已删除题目的错题会被自动清理）。
+- 删除题库包会连带删除其套题、题目、练习记录与错题（`errors` 无 `testId` 索引，按 `questionId` 清理）。
+
+
 ## 2. 阅读
 
 ```json

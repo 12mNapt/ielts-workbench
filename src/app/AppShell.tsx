@@ -4,6 +4,7 @@ import { Icon } from './icons'
 const NAV = [
   { to: '/', label: '今日', icon: 'home' },
   { to: '/reading', label: '阅读', icon: 'book' },
+  { to: '/listening', label: '听力', icon: 'headphones' },
   { to: '/errors', label: '错题', icon: 'flag' },
   { to: '/settings', label: '设置', icon: 'sliders' },
 ] as const

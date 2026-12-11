@@ -1,4 +1,12 @@
-type IconName = 'home' | 'book' | 'flag' | 'sliders' | 'arrow-left' | 'clock' | 'check'
+type IconName =
+  | 'home'
+  | 'book'
+  | 'headphones'
+  | 'flag'
+  | 'sliders'
+  | 'arrow-left'
+  | 'clock'
+  | 'check'
 
 const PATHS: Record<IconName, React.ReactNode> = {
   home: <path d="M3.5 10.2 12 3.4l8.5 6.8V20a1 1 0 0 1-1 1H14v-6.4H10V21H4.5a1 1 0 0 1-1-1z" />,
@@ -6,6 +14,12 @@ const PATHS: Record<IconName, React.ReactNode> = {
     <>
       <path d="M4 4.5h5.5A3.5 3.5 0 0 1 13 8v12a3.5 3.5 0 0 0-3.5-3.5H4z" />
       <path d="M20 4.5h-5.5A3.5 3.5 0 0 0 11 8v12a3.5 3.5 0 0 1 3.5-3.5H20z" />
+    </>
+  ),
+  headphones: (
+    <>
+      <path d="M4 15v-1.5a8 8 0 0 1 16 0V15" />
+      <path d="M4 15a2 2 0 0 1 2-2h1v6H6a2 2 0 0 1-2-2zM20 15a2 2 0 0 0-2-2h-1v6h1a2 2 0 0 0 2-2z" />
     </>
   ),
   flag: (

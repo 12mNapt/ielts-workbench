@@ -1,0 +1,82 @@
+{
+  "app": "ielts-workbench-pack",
+  "schemaVersion": 1,
+  "id": "demo-pack",
+  "name": "示例题库包（阅读 + 听力）",
+  "version": "1.0.0",
+  "description": "导入后可在「阅读 / 听力」题库里看到这两套示例题。删掉本段说明，替换成你自己的题目即可。",
+  "license": "CC BY 4.0（示例文本为占位内容）",
+  "tests": [
+    {
+      "test": {
+        "id": "tpl-r1",
+        "subject": "reading",
+        "title": "Template Reading: A Short Note on Urban Trees",
+        "subtitle": "导入模板：一篇 1 段、1 题的阅读",
+        "difficulty": 2,
+        "durationSec": 600,
+        "tags": ["模板", "示例"],
+        "passage": [
+          {
+            "text": "For decades, city planners treated street trees as decoration. They were planted where there was space, replaced when they died, and rarely measured. Recent research has changed that view. A single mature tree can cool the air around it by several degrees, absorb storm water that would otherwise flood drains, and remove particulate pollution from the air. The benefits are now quantified well enough that some cities budget for trees the way they budget for roads. The argument is no longer whether trees are pleasant, but whether a city can afford to be without them."
+          }
+        ]
+      },
+      "questions": [
+        {
+          "id": "tpl-r1-q1",
+          "order": 1,
+          "type": "tfng",
+          "prompt": "Some cities now plan tree planting as part of their infrastructure budget.",
+          "answer": "true",
+          "acceptable": ["TRUE"],
+          "explanation": "原文明确说 some cities budget for trees the way they budget for roads，与题干一致。",
+          "evidence": {
+            "paragraphIndex": 0,
+            "quote": "some cities budget for trees the way they budget for roads"
+          }
+        }
+      ]
+    },
+    {
+      "test": {
+        "id": "tpl-l1",
+        "subject": "listening",
+        "title": "Template Listening: A Very Short Conversation",
+        "subtitle": "导入模板：用浏览器语音朗读的两句对话",
+        "difficulty": 1,
+        "durationSec": 300,
+        "tags": ["模板", "示例"],
+        "audio": {
+          "src": "tts:template-listening",
+          "transcript": [
+            {
+              "speaker": "Narrator",
+              "text": "You will hear a short conversation between a student and a librarian."
+            },
+            {
+              "speaker": "Librarian",
+              "text": "The quiet study room is on the second floor, next to the photocopiers."
+            }
+          ]
+        }
+      },
+      "questions": [
+        {
+          "id": "tpl-l1-q1",
+          "order": 1,
+          "type": "gapfill",
+          "prompt": "The quiet study room is on the ______ floor.",
+          "answer": "second",
+          "acceptable": ["2nd"],
+          "explanation": "Librarian 说 on the second floor。",
+          "evidence": {
+            "paragraphIndex": 1,
+            "quote": "The quiet study room is on the second floor",
+            "timeSec": 6
+          }
+        }
+      ]
+    }
+  ]
+}

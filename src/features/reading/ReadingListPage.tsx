@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useAsync } from '@/lib/useAsync'
 import { ensureSeeded, listReadingTests, type TestWithStats } from '@/lib/db/repository'
+import type { ReadingTest } from '@/lib/types'
 import { formatBand } from '@/lib/scoring/bands'
 import { formatRelative } from '@/lib/format'
 
@@ -13,7 +14,7 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'done', label: '已练习' },
 ]
 
-async function loadTests(): Promise<TestWithStats[]> {
+async function loadTests(): Promise<TestWithStats<ReadingTest>[]> {
   await ensureSeeded()
   return listReadingTests()
 }
@@ -87,7 +88,7 @@ export function ReadingListPage() {
   )
 }
 
-function TestCard({ item }: { item: TestWithStats }) {
+function TestCard({ item }: { item: TestWithStats<ReadingTest> }) {
   const { test } = item
 
   return (

@@ -4,6 +4,9 @@ import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { ReadingListPage } from '@/features/reading/ReadingListPage'
 import { ReadingPracticePage } from '@/features/reading/ReadingPracticePage'
 import { ReadingReviewPage } from '@/features/reading/ReadingReviewPage'
+import { ListeningListPage } from '@/features/listening/ListeningListPage'
+import { ListeningPracticePage } from '@/features/listening/ListeningPracticePage'
+import { ListeningReviewPage } from '@/features/listening/ListeningReviewPage'
 import { ErrorsPage } from '@/features/errors/ErrorsPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 
@@ -33,6 +36,24 @@ const readingReviewRoute = createRoute({
   component: ReadingReviewPage,
 })
 
+const listeningRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/listening',
+  component: ListeningListPage,
+})
+
+const listeningPracticeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/listening/$testId',
+  component: ListeningPracticePage,
+})
+
+const listeningReviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/listening/$testId/review/$attemptId',
+  component: ListeningReviewPage,
+})
+
 const errorsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/errors',
@@ -50,6 +71,9 @@ const routeTree = rootRoute.addChildren([
   readingRoute,
   readingPracticeRoute,
   readingReviewRoute,
+  listeningRoute,
+  listeningPracticeRoute,
+  listeningReviewRoute,
   errorsRoute,
   settingsRoute,
 ])
