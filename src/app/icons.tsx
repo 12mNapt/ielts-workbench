@@ -7,6 +7,9 @@ type IconName =
   | 'arrow-left'
   | 'clock'
   | 'check'
+  | 'spark'
+  | 'pen'
+  | 'mic'
 
 const PATHS: Record<IconName, React.ReactNode> = {
   home: <path d="M3.5 10.2 12 3.4l8.5 6.8V20a1 1 0 0 1-1 1H14v-6.4H10V21H4.5a1 1 0 0 1-1-1z" />,
@@ -44,6 +47,24 @@ const PATHS: Record<IconName, React.ReactNode> = {
     </>
   ),
   check: <path d="M5 12.5 9.5 17 19 7" />,
+  spark: (
+    <>
+      <path d="M12 3.5l1.8 4.7 4.7 1.8-4.7 1.8L12 16.5l-1.8-4.7-4.7-1.8 4.7-1.8z" />
+      <path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" />
+    </>
+  ),
+  pen: (
+    <>
+      <path d="M4 20l1.2-4.2L16 5a2.1 2.1 0 0 1 3 3L8.2 18.8z" />
+      <path d="M14.5 6.5l3 3" />
+    </>
+  ),
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5" />
+    </>
+  ),
 }
 
 export function Icon({

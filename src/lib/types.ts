@@ -140,6 +140,127 @@ export interface SettingsRow {
   value: unknown
 }
 
+/* ------------------------------------------------------------------ 词汇 */
+
+export interface VocabWord {
+  id: string
+  term: string
+  phonetic: string
+  pos: string
+  meaning: string
+  example: string
+  exampleCn: string
+  synonyms: string[]
+  tags: string[]
+}
+
+export type VocabRating = 'forgot' | 'fuzzy' | 'known'
+
+export const VOCAB_RATING_LABELS: Record<VocabRating, string> = {
+  forgot: '忘记了',
+  fuzzy: '有点印象',
+  known: '认识',
+}
+
+export interface VocabProgress {
+  wordId: string
+  /** Leitner 盒子 0–5，越大越熟 */
+  box: number
+  dueAt: number
+  lastReviewedAt: number
+  reviews: number
+  lapses: number
+}
+
+/* ------------------------------------------------------------------ 写作 */
+
+export type WritingTask = 1 | 2
+
+export type WritingCriterion = 'ta' | 'cc' | 'lr' | 'gra'
+
+export const WRITING_CRITERIA: { key: WritingCriterion; label: string; hint: string }[] = [
+  { key: 'ta', label: '任务完成度', hint: '是否回应题目所有要求，观点是否充分展开' },
+  { key: 'cc', label: '连贯与衔接', hint: '段落组织是否清晰，连接词是否自然' },
+  { key: 'lr', label: '词汇资源', hint: '用词是否准确多样，有无反复堆砌' },
+  { key: 'gra', label: '语法多样性与准确性', hint: '句式是否多变，错误是否影响理解' },
+]
+
+export interface WritingPrompt {
+  id: string
+  task: WritingTask
+  title: string
+  prompt: string
+  minWords: number
+  recommendedMinutes: number
+  /** 写作前的思路提示，不是标准答案 */
+  tips: string[]
+}
+
+export interface Essay {
+  id: string
+  promptId: string
+  promptTitle: string
+  task: WritingTask
+  content: string
+  wordCount: number
+  durationSec: number
+  submittedAt: number
+  rubric: Record<WritingCriterion, number>
+  band: number
+}
+
+/* ------------------------------------------------------------------ 口语 */
+
+export type SpeakingPart = 'part1' | 'part2' | 'part3'
+
+export const SPEAKING_PART_LABELS: Record<SpeakingPart, string> = {
+  part1: 'Part 1 · 日常问答',
+  part2: 'Part 2 · 个人陈述',
+  part3: 'Part 3 · 深入讨论',
+}
+
+export interface SpeakingCueCard {
+  topic: string
+  points: string[]
+  prepSec: number
+  speakSec: number
+}
+
+export interface SpeakingTopic {
+  id: string
+  part: SpeakingPart
+  title: string
+  intro: string
+  questions: string[]
+  cueCard?: SpeakingCueCard
+}
+
+export interface SpeakingRatings {
+  fluency: number
+  lexis: number
+  grammar: number
+  pronunciation: number
+}
+
+export const SPEAKING_CRITERIA: { key: keyof SpeakingRatings; label: string; hint: string }[] = [
+  { key: 'fluency', label: '流利与连贯', hint: '停顿是否自然，能否持续展开' },
+  { key: 'lexis', label: '词汇资源', hint: '是否有话题词汇与地道搭配' },
+  { key: 'grammar', label: '语法多样性与准确性', hint: '时态、从句、复杂句使用' },
+  { key: 'pronunciation', label: '发音', hint: '清晰度、重音与语调' },
+]
+
+export interface SpeakingSession {
+  id: string
+  topicId: string
+  part: SpeakingPart
+  title: string
+  durationSec: number
+  ratings: SpeakingRatings
+  band: number
+  note: string
+  createdAt: number
+}
+
 /* ------------------------------------------------------------------ 题库包 */
 
 /** 可导入的题库包文件（单文件 JSON） */

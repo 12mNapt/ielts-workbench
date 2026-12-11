@@ -204,3 +204,46 @@ type Settings = {
 ```
 
 导出时按 store 全量读取；导入时校验 `app` 与 `schemaVersion`，再按表替换或合并（默认替换，合并需二次确认，避免主键冲突静默覆盖）。
+
+## 7. v0.3 实际 schema（以 `src/lib/db/schema.ts` 为准）
+
+v0.3 已落地的 Dexie v3 表（与上文"规划表"的差异一并标注）：
+
+```ts
+db.version(3).stores({
+  packs: 'id',
+  tests: 'id, subject, source',
+  questions: 'id, testId, [testId+order]',
+  attempts: 'id, testId, submittedAt, subject',
+  errors: 'id, questionId, attemptId, subject, errorReason, mastered',
+  settings: 'key',
+  vocabProgress: 'wordId, dueAt, box',   // 每个词一条进度；词条本身在 content/vocabulary.ts
+  essays: 'id, promptId, submittedAt',   // rubric 直接内嵌在 essay 上（暂无 feedbacks 表）
+  speakingSessions: 'id, topicId, part, createdAt', // 只存自评/备注/用时，不存音频
+  drafts: 'promptId, updatedAt',         // 写作草稿自动保存
+})
+```
+
+| 差异 | 说明 |
+|---|---|
+| 词库不落库 | `decks/cards/reviewLogs` 由 `vocabProgress` 取代：内置词条为代码常量，进度按 `wordId` 增量存 |
+| 写作评分内嵌 | `essays` 自带 `rubric: {ta, cc, lr, gra}` 与 `band`，不再单列 feedbacks |
+| 口语不存录音 | 录音仅内存回放；`speakingSessions` 保存 `durationSec / ratings / note / band` |
+| `settings` 仍未开放 UI | 表已建，v0.3 未做 AI/外观配置页 |
+
+全量备份（`schemaVersion: 3`，`exportBackup()` 生成）包含：
+
+```json
+{
+  "app": "ielts-workbench",
+  "schemaVersion": 3,
+  "exportedAt": 1765468800000,
+  "counts": { "tests": 4, "attempts": 0, "errors": 0, "essays": 0, "speakingSessions": 0, "vocabProgress": 0 },
+  "data": {
+    "packs": [], "tests": [], "questions": [], "attempts": [], "errors": [],
+    "vocabProgress": [], "essays": [], "speakingSessions": [], "drafts": [], "settings": []
+  }
+}
+```
+
+导入兼容 v1 备份（仅 attempts/errors/settings）、v2（含 packs/tests/questions）、v3 全量；按主键 `bulkPut`，不删除导出侧不存在的记录。

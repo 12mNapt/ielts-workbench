@@ -34,6 +34,8 @@
 
 上面的多文件 manifest 是长期设计；当前实现先支持**单文件 JSON 包**，逻辑在 `src/lib/content/pack.ts`，UI 在「设置 → 题库」：
 
+> v0.3 状态：单文件包目前只承载 `reading` / `listening` 套题；`vocab` / `writing` / `speaking` 字段是长期设计，导入器暂不读取。词汇模块当前使用内置 36 词（`src/content/vocabulary.ts`）。
+
 ```json
 {
   "app": "ielts-workbench-pack",

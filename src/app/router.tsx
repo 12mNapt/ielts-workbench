@@ -7,6 +7,13 @@ import { ReadingReviewPage } from '@/features/reading/ReadingReviewPage'
 import { ListeningListPage } from '@/features/listening/ListeningListPage'
 import { ListeningPracticePage } from '@/features/listening/ListeningPracticePage'
 import { ListeningReviewPage } from '@/features/listening/ListeningReviewPage'
+import { VocabPage } from '@/features/vocab/VocabPage'
+import { VocabReviewPage } from '@/features/vocab/VocabReviewPage'
+import { WritingListPage } from '@/features/writing/WritingListPage'
+import { WritingEditorPage } from '@/features/writing/WritingEditorPage'
+import { WritingReviewPage } from '@/features/writing/WritingReviewPage'
+import { SpeakingListPage } from '@/features/speaking/SpeakingListPage'
+import { SpeakingPracticePage } from '@/features/speaking/SpeakingPracticePage'
 import { ErrorsPage } from '@/features/errors/ErrorsPage'
 import { SettingsPage } from '@/features/settings/SettingsPage'
 
@@ -54,6 +61,48 @@ const listeningReviewRoute = createRoute({
   component: ListeningReviewPage,
 })
 
+const vocabRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/vocab',
+  component: VocabPage,
+})
+
+const vocabReviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/vocab/review',
+  component: VocabReviewPage,
+})
+
+const writingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/writing',
+  component: WritingListPage,
+})
+
+const writingEditorRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/writing/$promptId',
+  component: WritingEditorPage,
+})
+
+const writingReviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/writing/$essayId/review',
+  component: WritingReviewPage,
+})
+
+const speakingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/speaking',
+  component: SpeakingListPage,
+})
+
+const speakingPracticeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/speaking/$topicId',
+  component: SpeakingPracticePage,
+})
+
 const errorsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/errors',
@@ -74,6 +123,13 @@ const routeTree = rootRoute.addChildren([
   listeningRoute,
   listeningPracticeRoute,
   listeningReviewRoute,
+  vocabRoute,
+  vocabReviewRoute,
+  writingRoute,
+  writingEditorRoute,
+  writingReviewRoute,
+  speakingRoute,
+  speakingPracticeRoute,
   errorsRoute,
   settingsRoute,
 ])

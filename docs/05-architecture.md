@@ -100,8 +100,8 @@ Prompt 设计要点：把官方四项 rubric 的**锚点描述**（band 6 / 7 / 
 export default defineConfig({ base: '/ielts-workbench/' })
 ```
 
-- 路由用 `browser history`；构建后把 `index.html` 复制为 `404.html`，利用 Pages 的 404 兜底实现 SPA 直达链接。
-- `.github/workflows/deploy.yml`：`pnpm i → pnpm build → upload-pages-artifact → deploy-pages`。
+- 路由用 `browser history`；构建后把 `index.html` 复制为 `404.html`，利用 Pages 的 404 兜底实现 SPA 直达链接（`scripts/postbuild.mjs`）。
+- `.github/workflows/deploy.yml`：`npm ci → npm run build`（`VITE_BASE=/<仓库名>/`）→ `upload-pages-artifact → deploy-pages`，Node 22。
 - 所有资源用相对路径，确保 fork 后改名也能直接用。
 
 ## 6. 测试与质量
@@ -122,3 +122,45 @@ export default defineConfig({ base: '/ielts-workbench/' })
 | 内置题库内容量不足 | 体验单薄 | 题库格式优先做稳，示例够跑通全流程即可；后续可发独立题库包仓库 |
 | 版权 | 仓库风险 | 只分发原创内容；导入功能只做解析，不做内容背书 |
 | 单人开发范围膨胀 | 做不完 | 严格按 P0→P3，M1 结束前不碰写作/口语 |
+
+## 8. v0.3 实际实现（以代码为准）
+
+### 8.1 技术栈的实际取舍
+
+| 规划 | 实际 | 原因 |
+|---|---|---|
+| shadcn/ui 组件库 | 未引入，手写 Tailwind 组件 | 页面少、样式统一，少一层依赖 |
+| Zustand + TanStack Query | `useAsync` 自定义 hook + 页面内 state | 数据规模小，避免额外抽象 |
+| Recharts | 未引入，统计用文字与条形块 | 首屏体积优先 |
+| `@tanstack/react-virtual` | 未引入 | 内置数据量小，列表未到需要虚拟化 |
+| FSRS-4.5 | 盒式间隔（box 0–5） | 先跑通复习闭环，`src/lib/vocab/srs.ts` 只需替换调度函数 |
+| 路由级 lazy | 未做，单 chunk 约 567KB（gzip ~150KB） | 简化，后续可拆 |
+
+### 8.2 模块清单
+
+```
+src/lib/
+├─ scoring/        normalize / bands / score（18 个单测）
+├─ content/        pack.ts（题库包校验，11 个单测）
+├─ vocab/srs.ts    box 0–5 间隔 [4h,12h,24h,72h,168h,360h]（5 个单测）
+├─ assessment/     band.ts：四项均值取 0.5 档（5 个单测）
+├─ text.ts         countWords（3 个单测）
+└─ db/
+   ├─ schema.ts    Dexie v3 十张表
+   ├─ repository.ts 套题/练习/错题/备份（v1–v3 兼容）
+   ├─ vocab.ts     统计 / 到期队列 / 评级推进
+   ├─ writing.ts   草稿自动保存 / 作文提交
+   └─ speaking.ts  口语会话记录
+```
+
+### 8.3 音频与录音
+
+- 听力：`tts:` 前缀走 `SpeechSynthesisUtterance` 逐句朗读（每句一个 utterance，`onend` 推进游标），实现逐句高亮、上/下句、点句精听；非 `tts:` 源直接渲染 `<audio controls>`，导入真实音频即可用。
+- 口语：`MediaRecorder` 录音，`URL.createObjectURL` 内存回放，**不写 IndexedDB**；页面卸载即释放。
+
+### 8.4 验证基线
+
+- `npm run test`：5 个文件 42 例全过。
+- `npm run build`：tsc 无错，产物 `dist/`（含 `404.html`）。
+- E2E（CDP 驱动真实 Edge，`http://localhost:5199`）：28 项检查覆盖三个新模块的完整交互，控制台 0 运行时错误。
+- fresh clone 验证：临时目录 `git clone` → `npm ci` → `npm run build` → `vite preview` 冒烟通过（详见 README「克隆即用」）。

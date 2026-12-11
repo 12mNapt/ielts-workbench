@@ -10,16 +10,28 @@ import {
 } from '@/lib/db/repository'
 import { formatBand } from '@/lib/scoring/bands'
 import { formatDateTime, formatPercent } from '@/lib/format'
+import { getVocabStats, type VocabStats } from '@/lib/db/vocab'
+import { countEssays } from '@/lib/db/writing'
+import { countSpeakingSessions } from '@/lib/db/speaking'
 
 interface DashboardData {
   overview: Overview
   recent: RecentAttempt[]
+  vocab: VocabStats
+  essays: number
+  speaking: number
 }
 
 async function loadDashboard(): Promise<DashboardData> {
   await ensureSeeded()
-  const [overview, recent] = await Promise.all([getOverview(), listRecentAttempts(5)])
-  return { overview, recent }
+  const [overview, recent, vocab, essays, speaking] = await Promise.all([
+    getOverview(),
+    listRecentAttempts(5),
+    getVocabStats(),
+    countEssays(),
+    countSpeakingSessions(),
+  ])
+  return { overview, recent, vocab, essays, speaking }
 }
 
 export function DashboardPage() {
@@ -115,6 +127,36 @@ export function DashboardPage() {
               </ul>
             )}
           </section>
+
+          <section className="mt-10">
+            <h2 className="mb-3 text-sm font-medium tracking-wide text-ink">其他模块</h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <ModuleCard
+                to="/vocab"
+                icon="spark"
+                title="词汇"
+                value={`${data.vocab.due} 待复习`}
+                hint={`${data.vocab.newCount} 个新词待学 · 共 ${data.vocab.total} 词`}
+                cta="开始复习"
+              />
+              <ModuleCard
+                to="/writing"
+                icon="pen"
+                title="写作"
+                value={data.essays > 0 ? `已提交 ${data.essays} 篇` : '还没有作文'}
+                hint="6 道内置题目 · 计时写作 + 四维自评"
+                cta="去写作"
+              />
+              <ModuleCard
+                to="/speaking"
+                icon="mic"
+                title="口语"
+                value={data.speaking > 0 ? `已练 ${data.speaking} 次` : '还没有练习'}
+                hint="16 个话题 · Part 1/2/3 计时与录音"
+                cta="去练习"
+              />
+            </div>
+          </section>
         </>
       )}
     </div>
@@ -168,5 +210,40 @@ function Stat({ label, value, hint }: { label: string; value: string; hint: stri
       <p className="mt-2 text-2xl font-semibold tabular-nums tracking-tight text-ink">{value}</p>
       <p className="mt-1 text-[11px] text-muted/80">{hint}</p>
     </div>
+  )
+}
+
+function ModuleCard({
+  to,
+  icon,
+  title,
+  value,
+  hint,
+  cta,
+}: {
+  to: '/vocab' | '/writing' | '/speaking'
+  icon: 'spark' | 'pen' | 'mic'
+  title: string
+  value: string
+  hint: string
+  cta: string
+}) {
+  return (
+    <Link
+      to={to}
+      className="group flex flex-col justify-between rounded-2xl border border-line bg-panel p-5 transition-colors hover:border-accent/50"
+    >
+      <div>
+        <div className="flex items-center gap-2 text-muted">
+          <Icon name={icon} size={16} />
+          <span className="text-xs tracking-wide">{title}</span>
+        </div>
+        <p className="mt-3 text-lg font-medium text-ink">{value}</p>
+        <p className="mt-1.5 text-[11px] leading-relaxed text-muted">{hint}</p>
+      </div>
+      <p className="mt-4 border-t border-line pt-3 text-xs text-accent">
+        {cta} <span aria-hidden="true">→</span>
+      </p>
+    </Link>
   )
 }

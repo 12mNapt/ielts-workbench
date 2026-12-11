@@ -1,15 +1,18 @@
-import { db } from './schema'
+import { db, type DraftRow } from './schema'
 import type {
   Attempt,
   AttemptAnswer,
   ContentPack,
   ErrorItem,
   ErrorReason,
+  Essay,
   ListeningTest,
   PackFile,
   Question,
   ReadingTest,
+  SpeakingSession,
   Subject,
+  VocabProgress,
 } from '@/lib/types'
 import { READING_CONTENT } from '@/content/reading'
 import { LISTENING_CONTENT } from '@/content/listening'
@@ -527,20 +530,35 @@ export async function exportPack(packId: string): Promise<PackFile> {
 /* ------------------------------------------------------------------ 备份 */
 
 export async function exportBackup() {
-  const [packs, tests, questions, listeningTests, listeningQuestions, attempts, errors] =
-    await Promise.all([
-      db.packs.toArray(),
-      db.tests.toArray(),
-      db.questions.toArray(),
-      db.listeningTests.toArray(),
-      db.listeningQuestions.toArray(),
-      db.attempts.toArray(),
-      db.errors.toArray(),
-    ])
+  const [
+    packs,
+    tests,
+    questions,
+    listeningTests,
+    listeningQuestions,
+    attempts,
+    errors,
+    vocabProgress,
+    essays,
+    speakingSessions,
+    drafts,
+  ] = await Promise.all([
+    db.packs.toArray(),
+    db.tests.toArray(),
+    db.questions.toArray(),
+    db.listeningTests.toArray(),
+    db.listeningQuestions.toArray(),
+    db.attempts.toArray(),
+    db.errors.toArray(),
+    db.vocabProgress.toArray(),
+    db.essays.toArray(),
+    db.speakingSessions.toArray(),
+    db.drafts.toArray(),
+  ])
 
   return {
     app: 'ielts-workbench',
-    schemaVersion: 2,
+    schemaVersion: 3,
     exportedAt: new Date().toISOString(),
     counts: {
       packs: packs.length,
@@ -550,8 +568,24 @@ export async function exportBackup() {
       listeningQuestions: listeningQuestions.length,
       attempts: attempts.length,
       errors: errors.length,
+      vocabProgress: vocabProgress.length,
+      essays: essays.length,
+      speakingSessions: speakingSessions.length,
+      drafts: drafts.length,
     },
-    data: { packs, tests, questions, listeningTests, listeningQuestions, attempts, errors },
+    data: {
+      packs,
+      tests,
+      questions,
+      listeningTests,
+      listeningQuestions,
+      attempts,
+      errors,
+      vocabProgress,
+      essays,
+      speakingSessions,
+      drafts,
+    },
   }
 }
 
@@ -568,6 +602,10 @@ export interface BackupPayload {
     listeningQuestions?: Question[]
     attempts: Attempt[]
     errors: ErrorItem[]
+    vocabProgress?: VocabProgress[]
+    essays?: Essay[]
+    speakingSessions?: SpeakingSession[]
+    drafts?: DraftRow[]
   }
 }
 
@@ -591,6 +629,10 @@ export async function importBackup(raw: unknown): Promise<{ attempts: number; er
   const listeningQuestions = Array.isArray(data.listeningQuestions) ? data.listeningQuestions : []
   const attempts = Array.isArray(data.attempts) ? data.attempts : []
   const errors = Array.isArray(data.errors) ? data.errors : []
+  const vocabProgress = Array.isArray(data.vocabProgress) ? data.vocabProgress : []
+  const essays = Array.isArray(data.essays) ? data.essays : []
+  const speakingSessions = Array.isArray(data.speakingSessions) ? data.speakingSessions : []
+  const drafts = Array.isArray(data.drafts) ? data.drafts : []
 
   if (tests.length === 0 && listeningTests.length === 0) {
     throw new Error('备份文件里没有题目数据')
@@ -606,6 +648,10 @@ export async function importBackup(raw: unknown): Promise<{ attempts: number; er
       db.listeningQuestions,
       db.attempts,
       db.errors,
+      db.vocabProgress,
+      db.essays,
+      db.speakingSessions,
+      db.drafts,
     ],
     async () => {
       if (packs.length > 0) await db.packs.bulkPut(packs)
@@ -615,6 +661,10 @@ export async function importBackup(raw: unknown): Promise<{ attempts: number; er
       if (listeningQuestions.length > 0) await db.listeningQuestions.bulkPut(listeningQuestions)
       if (attempts.length > 0) await db.attempts.bulkPut(attempts)
       if (errors.length > 0) await db.errors.bulkPut(errors)
+      if (vocabProgress.length > 0) await db.vocabProgress.bulkPut(vocabProgress)
+      if (essays.length > 0) await db.essays.bulkPut(essays)
+      if (speakingSessions.length > 0) await db.speakingSessions.bulkPut(speakingSessions)
+      if (drafts.length > 0) await db.drafts.bulkPut(drafts)
     },
   )
 

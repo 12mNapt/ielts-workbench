@@ -5,6 +5,9 @@ const NAV = [
   { to: '/', label: '今日', icon: 'home' },
   { to: '/reading', label: '阅读', icon: 'book' },
   { to: '/listening', label: '听力', icon: 'headphones' },
+  { to: '/vocab', label: '词汇', icon: 'spark' },
+  { to: '/writing', label: '写作', icon: 'pen' },
+  { to: '/speaking', label: '口语', icon: 'mic' },
   { to: '/errors', label: '错题', icon: 'flag' },
   { to: '/settings', label: '设置', icon: 'sliders' },
 ] as const
