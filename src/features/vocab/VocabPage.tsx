@@ -24,12 +24,8 @@ export function VocabPage() {
   const filtered = useMemo(() => {
     const keyword = query.trim().toLowerCase()
     if (!keyword) return rows ?? []
-    return (rows ?? []).filter(
-      (row) =>
-        row.word.term.toLowerCase().includes(keyword) ||
-        row.word.meaning.includes(keyword) ||
-        row.word.tags.some((tag) => tag.includes(keyword)),
-    )
+    // 只按单词开头匹配（前缀搜索），不做全文模糊匹配
+    return (rows ?? []).filter((row) => row.word.term.toLowerCase().startsWith(keyword))
   }, [rows, query])
 
   async function reviewAll() {
@@ -92,7 +88,7 @@ export function VocabPage() {
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索单词、释义或话题…"
+          placeholder="输入单词开头字母搜索…"
           className="w-full max-w-sm rounded-xl border border-line bg-panel px-4 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-muted/60 focus:border-accent"
         />
         <p className="text-xs text-muted">
@@ -103,7 +99,9 @@ export function VocabPage() {
       <div className="mt-4 divide-y divide-line rounded-2xl border border-line bg-panel">
         {rows === null && <p className="px-5 py-6 text-sm text-muted">正在载入词库…</p>}
         {rows !== null && filtered.length === 0 && (
-          <p className="px-5 py-10 text-center text-sm text-muted">没有匹配的词条。</p>
+          <p className="px-5 py-10 text-center text-sm text-muted">
+            {query.trim() ? `没有以「${query.trim()}」开头的单词。` : '没有匹配的词条。'}
+          </p>
         )}
         {filtered.map((row) => (
           <VocabEntry key={row.word.id} row={row} />
