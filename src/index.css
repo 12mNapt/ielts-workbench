@@ -1,0 +1,64 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f7f5f0;
+  --color-panel: #ffffff;
+  --color-ink: #1b1d1f;
+  --color-muted: #6d7278;
+  --color-line: #e4dfd4;
+  --color-accent: #1f6f5c;
+  --color-accent-soft: #e6f0eb;
+  --color-warn: #b4513a;
+  --color-warn-soft: #fbeae5;
+
+  --font-sans: "Inter", ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-serif: "Iowan Old Style", "Palatino Linotype", Georgia, "Songti SC", serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #cfe6dc;
+}
+
+/* 阅读正文：加宽字距、加大行高，只为一件事——读得不累 */
+.passage {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  line-height: 1.95;
+  letter-spacing: 0.008em;
+}
+
+.passage p {
+  margin-bottom: 1.15rem;
+}
+
+.passage mark {
+  background: #fdf0c9;
+  padding: 0.1em 0.15em;
+  border-radius: 2px;
+}
+
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #cfc9bc transparent;
+}
+
+.scroll-thin::-webkit-scrollbar {
+  width: 8px;
+}
+
+.scroll-thin::-webkit-scrollbar-thumb {
+  background: #d5cfc2;
+  border-radius: 4px;
+}
