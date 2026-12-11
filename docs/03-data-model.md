@@ -261,3 +261,12 @@ db.version(3).stores({
 - 复习进度仍保存在 `vocabProgress`（wordId 主键），因此删除词库包时会按 packId 一并清理其进度。
 - 备份 JSON 的 `schemaVersion` 升至 **4**，新增 `vocabPacks`、`vocabWords`、`feedbacks` 数组；导入 v1–v3 旧备份仍兼容（缺省数组按空处理）。
 - Dexie 升级通过版本声明自动迁移，无需手写迁移脚本；v3 → v4 仅新增表，不影响既有数据。
+
+
+## 9. v0.5 / v0.6 数据说明（无新表）
+
+- 背诵模式复用现有表：内置词来自 content/vocabulary.ts，进度仍写 vocabProgress；词库总数 = 内置 148 + 导入词。
+- 学习报告不落库：由 attempts、errors、vocabProgress、essays、speakingSessions、drafts 在读取时汇总（lib/report.ts 纯函数）。
+- SpeakingSession 新增可选字段：transcript、aiFeedback（含 criteria / suggestions / notices）；旧记录无需迁移。
+- 备份 schemaVersion 仍为 4：口语 AI 结果包含在 speakingSessions 内，导入旧备份缺字段时按默认值处理。
+- 词形匹配 helper（lib/vocab/inflections.ts）只影响遮词与校验提示，不改变作答判分。

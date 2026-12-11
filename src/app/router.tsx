@@ -9,6 +9,7 @@ import { ListeningPracticePage } from '@/features/listening/ListeningPracticePag
 import { ListeningReviewPage } from '@/features/listening/ListeningReviewPage'
 import { VocabPage } from '@/features/vocab/VocabPage'
 import { VocabReviewPage } from '@/features/vocab/VocabReviewPage'
+import { VocabSpellingPage } from '@/features/vocab/VocabSpellingPage'
 import { WritingListPage } from '@/features/writing/WritingListPage'
 import { WritingEditorPage } from '@/features/writing/WritingEditorPage'
 import { WritingReviewPage } from '@/features/writing/WritingReviewPage'
@@ -73,6 +74,12 @@ const vocabReviewRoute = createRoute({
   component: VocabReviewPage,
 })
 
+const vocabSpellingRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/vocab/spelling',
+  component: VocabSpellingPage,
+})
+
 const writingRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/writing',
@@ -125,6 +132,7 @@ const routeTree = rootRoute.addChildren([
   listeningReviewRoute,
   vocabRoute,
   vocabReviewRoute,
+  vocabSpellingRoute,
   writingRoute,
   writingEditorRoute,
   writingReviewRoute,

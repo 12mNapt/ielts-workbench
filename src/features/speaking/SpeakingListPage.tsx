@@ -91,6 +91,11 @@ export function SpeakingListPage() {
                 <span className="rounded-lg bg-accent-soft px-2 py-1 text-[11px] tabular-nums text-accent">
                   Band {session.band.toFixed(1)}
                 </span>
+                {session.aiFeedback && (
+                  <span className="rounded-lg bg-ink/5 px-2 py-1 text-[11px] tabular-nums text-muted">
+                    AI {session.aiFeedback.overall.toFixed(1)}
+                  </span>
+                )}
               </summary>
               <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2 border-t border-line pt-3 text-xs text-muted md:grid-cols-4">
                 {SPEAKING_CRITERIA.map((criterion) => (
@@ -99,6 +104,27 @@ export function SpeakingListPage() {
                   </p>
                 ))}
               </div>
+              {session.aiFeedback && (
+                <div className="mt-3 rounded-xl bg-paper/60 px-3 py-2 text-xs leading-relaxed">
+                  <p className="text-muted">
+                    AI 内容评分：流利 <span className="text-ink">{session.aiFeedback.criteria.fluency.toFixed(1)}</span> · 词汇{' '}
+                    <span className="text-ink">{session.aiFeedback.criteria.lexis.toFixed(1)}</span> · 语法{' '}
+                    <span className="text-ink">{session.aiFeedback.criteria.grammar.toFixed(1)}</span> · 发音{' '}
+                    <span className="text-ink">
+                      {session.aiFeedback.criteria.pronunciation !== null
+                        ? session.aiFeedback.criteria.pronunciation.toFixed(1)
+                        : `未评估（自评 ${session.ratings.pronunciation}）`}
+                    </span>
+                  </p>
+                  {session.aiFeedback.summary && <p className="mt-1 text-ink/80">{session.aiFeedback.summary}</p>}
+                </div>
+              )}
+              {session.transcript && (
+                <details className="mt-2 rounded-xl bg-paper/60 px-3 py-2 text-xs text-muted">
+                  <summary className="cursor-pointer">作答转写</summary>
+                  <p className="mt-2 whitespace-pre-wrap leading-relaxed text-ink/80">{session.transcript}</p>
+                </details>
+              )}
               {session.note && <p className="mt-2 rounded-lg bg-paper/60 px-3 py-2 text-xs text-ink/80">{session.note}</p>}
             </details>
           ))}

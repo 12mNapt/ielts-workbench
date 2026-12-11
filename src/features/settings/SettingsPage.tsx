@@ -516,9 +516,10 @@ export function SettingsPage() {
         <div className="rounded-2xl border border-line bg-panel p-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="text-sm font-medium text-ink">AI 作文批改</h2>
+              <h2 className="text-sm font-medium text-ink">AI 批改 · 写作与口语</h2>
               <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                接入你自己的 OpenAI 兼容接口（Base URL + Key + 模型），按官方四项标准批改并给出逐句修改建议。请求失败或未配置时，复盘页仍显示自评结果。
+                接入你自己的 OpenAI 兼容接口：作文按官方四项标准批改并给出逐句建议；口语先把录音转成文字做内容评分，
+                发音则由可选的音频模型评估。未配置、失败或额度不足时会自动回落到自评。
               </p>
             </div>
             {ai && (
@@ -554,7 +555,7 @@ export function SettingsPage() {
                   className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
                 />
               </label>
-              <label className="text-[11px] text-muted sm:col-span-2">
+              <label className="text-[11px] text-muted">
                 API Key
                 <input
                   type="password"
@@ -565,8 +566,31 @@ export function SettingsPage() {
                   className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
                 />
               </label>
+              <label className="text-[11px] text-muted">
+                转写模型（可选）
+                <input
+                  value={ai.transcribeModel}
+                  onChange={(event) => updateAi({ transcribeModel: event.target.value })}
+                  placeholder="whisper-1"
+                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                />
+              </label>
+              <label className="text-[11px] text-muted">
+                音频评估模型（可选）
+                <input
+                  value={ai.audioModel}
+                  onChange={(event) => updateAi({ audioModel: event.target.value })}
+                  placeholder="gpt-4o-audio-preview"
+                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+                />
+              </label>
             </div>
           )}
+
+          <p className="mt-3 text-[11px] leading-relaxed text-muted">
+            两个可选项都可以留空：留空「转写模型」时可手动输入作答文本做内容评分；留空「音频评估模型」时发音不做 AI 打分，
+            保留自评，并附上本地计算的语速、停顿等客观指标。部分兼容网关只支持文本接口，填写后若失败会自动降级。
+          </p>
 
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <button
@@ -651,7 +675,8 @@ export function SettingsPage() {
         <div className="rounded-2xl border border-line bg-panel p-5">
           <h2 className="text-sm font-medium text-ink">关于</h2>
           <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-muted">
-            <li>版本 0.2.0 · 阅读 + 听力闭环（练习 / 判分 / 复盘 / 错题本）与 JSON 题库导入</li>
+            <li>版本 0.6.0 · 五模块（阅读 / 听力 / 词汇 / 写作 / 口语）+ 错题本 + 题库与词库导入 + 可选 AI 批改</li>
+            <li>词汇内置 148 词 · 7 主题，支持 SRS 复习、盲拼背诵与自定义词库导入；今日页含 7 天学习报告。</li>
             <li>技术栈：React + Vite + TypeScript + Tailwind CSS + Dexie，纯前端、可离线。</li>
             <li>
               内置题库为本项目原创示例，只用于演示流程；正式备考请使用官方授权材料。
@@ -659,7 +684,7 @@ export function SettingsPage() {
           </ul>
           <p className="mt-3 flex items-start gap-1.5 text-[11px] text-muted/80">
             <Icon name="flag" size={13} className="mt-0.5 shrink-0" />
-            部署到 GitHub Pages 时记得把 vite.config.ts 的 base 改成 /仓库名/，否则静态资源会 404。
+            部署到 GitHub Pages：仓库自带的 Actions 工作流会自动设置 VITE_BASE 并生成 404.html，无需手改 vite.config.ts。
           </p>
         </div>
       </section>

@@ -1,5 +1,5 @@
 import { speakingBand, type SpeakingRatingScores } from '@/lib/assessment/band'
-import type { SpeakingSession, SpeakingTopic } from '@/lib/types'
+import type { SpeakingAiFeedback, SpeakingAiFeedbackPayload, SpeakingSession, SpeakingTopic } from '@/lib/types'
 import { db } from './schema'
 
 export interface SaveSpeakingInput {
@@ -7,12 +7,37 @@ export interface SaveSpeakingInput {
   durationSec: number
   ratings: SpeakingRatingScores
   note: string
+  /** 本次作答转写（AI 转写或手录），可选 */
+  transcript?: string
+  /** 已生成的 AI 内容评分，可选 */
+  aiFeedback?: (SpeakingAiFeedbackPayload & { model: string }) | null
 }
 
 export async function saveSpeakingSession(input: SaveSpeakingInput): Promise<SpeakingSession> {
-  const { topic, durationSec, ratings, note } = input
+  const { topic, durationSec, ratings, note, transcript, aiFeedback } = input
+  const now = Date.now()
+  const sessionId = `speak-${now}-${Math.random().toString(36).slice(2, 6)}`
+
+  let feedback: SpeakingAiFeedback | undefined
+  if (aiFeedback) {
+    feedback = {
+      id: `sf-${now}-${Math.random().toString(36).slice(2, 6)}`,
+      sessionId,
+      source: 'ai',
+      model: aiFeedback.model,
+      overall: aiFeedback.overall,
+      criteria: aiFeedback.criteria,
+      summary: aiFeedback.summary,
+      strengths: aiFeedback.strengths,
+      improvements: aiFeedback.improvements,
+      suggestions: aiFeedback.suggestions,
+      pronunciationByAi: aiFeedback.pronunciationByAi,
+      createdAt: now,
+    }
+  }
+
   const session: SpeakingSession = {
-    id: `speak-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: sessionId,
     topicId: topic.id,
     part: topic.part,
     title: topic.title,
@@ -20,7 +45,9 @@ export async function saveSpeakingSession(input: SaveSpeakingInput): Promise<Spe
     ratings,
     band: speakingBand(ratings),
     note,
-    createdAt: Date.now(),
+    createdAt: now,
+    ...(transcript && transcript.trim() ? { transcript: transcript.trim() } : {}),
+    ...(feedback ? { aiFeedback: feedback } : {}),
   }
 
   await db.speakingSessions.put(session)

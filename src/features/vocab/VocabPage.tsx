@@ -53,6 +53,12 @@ export function VocabPage() {
         </div>
         <div className="flex flex-wrap justify-end gap-2">
           <Link
+            to="/vocab/spelling"
+            className="rounded-xl border border-accent/40 bg-accent-soft px-4 py-2.5 text-sm text-accent transition-colors hover:border-accent"
+          >
+            背诵模式
+          </Link>
+          <Link
             to="/settings"
             className="rounded-xl border border-line bg-panel px-4 py-2.5 text-sm text-ink transition-colors hover:border-accent hover:text-accent"
           >

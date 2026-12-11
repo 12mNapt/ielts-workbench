@@ -259,7 +259,40 @@ export interface SpeakingSession {
   band: number
   note: string
   createdAt: number
+  /** 作答转写文本（AI 转写或用户手录），便于回看与内容评分 */
+  transcript?: string
+  /** AI 内容评分（发音可能为 null，表示未做音频评估） */
+  aiFeedback?: SpeakingAiFeedback
 }
+
+export interface SpeakingAiCriteria {
+  fluency: number
+  lexis: number
+  grammar: number
+  pronunciation: number | null
+}
+
+export interface SpeakingAiFeedback {
+  id: string
+  sessionId: string
+  source: 'ai'
+  model: string
+  overall: number
+  criteria: SpeakingAiCriteria
+  summary: string
+  strengths: string[]
+  improvements: string[]
+  suggestions: AiSuggestion[]
+  /** 发音是否由音频模型评估；false 时发音分数来自自评或未评估 */
+  pronunciationByAi: boolean
+  createdAt: number
+}
+
+export type SpeakingAiFeedbackPayload = Omit<
+  SpeakingAiFeedback,
+  'id' | 'sessionId' | 'source' | 'model' | 'createdAt'
+>
+
 
 /* ------------------------------------------------------------------ 词库 */
 
@@ -301,7 +334,12 @@ export interface AiConfig {
   enabled: boolean
   baseUrl: string
   apiKey: string
+  /** 文本批改模型（写作 + 口语内容评分） */
   model: string
+  /** 可选：OpenAI 兼容转写模型（如 whisper-1）；留空则关闭自动转写 */
+  transcribeModel: string
+  /** 可选：支持音频输入的模型（如 gpt-4o-audio-preview）；留空则发音不做 AI 评估 */
+  audioModel: string
 }
 
 export type AiSuggestionType = 'grammar' | 'lexis' | 'coherence' | 'task'

@@ -173,3 +173,30 @@ src/lib/
 - 批改失败不改变自评数据；AI 结果单独存 `feedbacks`，可与自评对照。
 - 词库：`src/lib/content/vocab-pack.ts`（JSON/CSV 解析与校验）、`src/lib/db/vocab.ts`（导入/删除/导出/SRS）、`src/lib/vocab/srs.ts`（六档间隔 4h/12h/24h/72h/168h/360h）。
 - 新增单元测试：词库包 8 例 + AI prompt 8 例；E2E 增加 mock OpenAI 服务验证成功与失败回落路径。
+
+
+## 10. v0.5 / v0.6 模块更新
+
+### 10.1 口语 AI 评分
+
+- lib/audio/wav.ts：AudioBuffer → 16-bit PCM WAV；lib/audio/metrics.ts：从采样计算时长、RMS、语速（按词数 / 时长）。
+- lib/ai/speaking-prompt.ts：口语考官 prompt；parseSpeakingFeedback 对总体分做 clamp 与 0.5 取整；parsePronunciationScore 只取发音分。
+- SpeakingPracticePage 三档：内容（转写 + 文本批改）→ 发音（音频模型，可失败降级为「未评估」）→ 自评回落。
+- 音频仅内存流转；API Key 仍只存本机 IndexedDB。
+
+### 10.2 词库与背诵
+
+- content/vocabulary.ts：148 词，字段含音标、词性、例句、中文例句、近义词、主题标签。
+- lib/vocab/inflections.ts：规则化词形变化（复数/过去式/ing/双写辅音），用于例句遮词与「拼写近似」提示。
+- VocabSpellingPage：盲拼队列复用 getDueWords，评分复用 reviewVocab，不新增状态表。
+
+### 10.3 学习报告
+
+- lib/report.ts：buildStudyReport(input, now) 纯函数，7 天窗口按提交时间归天；输出 totals、days、modules、errorReasons、advice。
+- lib/db/report.ts：从 Dexie 读取并组装输入，页面不直接查库。
+
+### 10.4 验证基线（2026-12-11）
+
+- 单元测试 82 例：判分 18、题库校验 11、词库包 8、AI 解析 17、口语 prompt、SRS 12、Band 换算、报告 4、内置词汇 5、CSV 等。
+- 端到端（真实 Edge/CDP）：v0.6 词库/背诵/学习报告 18 项断言全部通过；历史流程覆盖阅读、听力、题库导入/删除、写作 AI、口语 AI。
+- 克隆验证：本地 clone → npm ci → build → preview，6 条主路由可访问、0 外部依赖。

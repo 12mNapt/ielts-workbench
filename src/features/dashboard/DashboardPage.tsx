@@ -13,6 +13,8 @@ import { formatDateTime, formatPercent } from '@/lib/format'
 import { getVocabStats, type VocabStats } from '@/lib/db/vocab'
 import { countEssays } from '@/lib/db/writing'
 import { countSpeakingSessions } from '@/lib/db/speaking'
+import { getStudyReport } from '@/lib/db/report'
+import type { StudyReport } from '@/lib/report'
 
 interface DashboardData {
   overview: Overview
@@ -20,18 +22,20 @@ interface DashboardData {
   vocab: VocabStats
   essays: number
   speaking: number
+  report: StudyReport
 }
 
 async function loadDashboard(): Promise<DashboardData> {
   await ensureSeeded()
-  const [overview, recent, vocab, essays, speaking] = await Promise.all([
+  const [overview, recent, vocab, essays, speaking, report] = await Promise.all([
     getOverview(),
     listRecentAttempts(5),
     getVocabStats(),
     countEssays(),
     countSpeakingSessions(),
+    getStudyReport(),
   ])
-  return { overview, recent, vocab, essays, speaking }
+  return { overview, recent, vocab, essays, speaking, report }
 }
 
 export function DashboardPage() {
@@ -126,6 +130,16 @@ export function DashboardPage() {
                 ))}
               </ul>
             )}
+          </section>
+
+          <section className="mt-10">
+            <div className="mb-3 flex items-baseline justify-between">
+              <h2 className="text-sm font-medium tracking-wide text-ink">学习报告</h2>
+              <Link to="/errors" className="text-xs text-muted hover:text-accent">
+                看错题本 →
+              </Link>
+            </div>
+            <StudyReportSection report={data.report} />
           </section>
 
           <section className="mt-10">
@@ -245,5 +259,75 @@ function ModuleCard({
         {cta} <span aria-hidden="true">→</span>
       </p>
     </Link>
+  )
+}
+
+function StudyReportSection({ report }: { report: StudyReport }) {
+  const maxAttempts = Math.max(1, ...report.days.map((day) => day.attempts))
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+      <div className="rounded-2xl border border-line bg-panel p-5">
+        <div className="flex items-baseline justify-between">
+          <p className="text-xs text-muted">近 7 天练习</p>
+          <p className="text-xs tabular-nums text-muted">
+            {report.totals.attempts} 次 · {report.totals.questions} 题
+          </p>
+        </div>
+        <div className="mt-4 flex h-28 items-end gap-2">
+          {report.days.map((day) => {
+            const height = day.attempts === 0 ? 4 : Math.max(10, Math.round((day.attempts / maxAttempts) * 100))
+            return (
+              <div key={day.key} className="group flex flex-1 flex-col items-center gap-2">
+                <div
+                  className="flex h-20 w-full items-end"
+                  title={`${day.label} · ${day.attempts} 次练习 · ${day.questions} 题`}
+                >
+                  <div
+                    className={[
+                      'w-full rounded-t-md transition-colors',
+                      day.attempts > 0 ? 'bg-accent/30 group-hover:bg-accent' : 'bg-line',
+                    ].join(' ')}
+                    style={{ height: `${height}%` }}
+                  />
+                </div>
+                <span className="text-[10px] text-muted">{day.label}</span>
+              </div>
+            )
+          })}
+        </div>
+        <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+          <span>阅读 {report.modules.reading} 篇</span>
+          <span>听力 {report.modules.listening} 套</span>
+          <span>词汇复习 {report.modules.vocabReviews} 次</span>
+          <span>写作 {report.modules.essays} 篇</span>
+          <span>口语 {report.modules.speaking} 次</span>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-line bg-panel p-5">
+        <p className="text-xs text-muted">下一步建议</p>
+        <ul className="mt-3 space-y-2 text-sm leading-relaxed text-ink/80">
+          {report.advice.map((item) => (
+            <li key={item} className="flex gap-2">
+              <span className="mt-1.5 size-1 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+              {item}
+            </li>
+          ))}
+        </ul>
+        {report.errorReasons.length > 0 && (
+          <div className="mt-4 border-t border-line pt-4">
+            <p className="text-xs text-muted">错因分布</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {report.errorReasons.map((item) => (
+                <span key={item.reason} className="rounded bg-paper px-2 py-1 text-[11px] text-muted">
+                  {item.label} {item.count}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
