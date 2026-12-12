@@ -1,4 +1,4 @@
-import { createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { createHashHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
 import { RootLayout } from './RootLayout'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { ReadingListPage } from '@/features/reading/ReadingListPage'
@@ -142,7 +142,14 @@ const routeTree = rootRoute.addChildren([
   settingsRoute,
 ])
 
-export const router = createRouter({ routeTree, defaultPreload: 'intent' })
+// Tauri 桌面端使用自定义协议，无法做 SPA 回退，改用 hash 路由保证刷新/直达可用
+const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+
+export const router = createRouter({
+  routeTree,
+  defaultPreload: 'intent',
+  history: isTauri ? createHashHistory() : undefined,
+})
 
 declare module '@tanstack/react-router' {
   interface Register {
