@@ -3,6 +3,7 @@
 本地优先的雅思备考工作台：**阅读、听力、词汇、写作、口语**五个模块 + 错题本 + 学习报告。做练习、限时交卷、看 Band、复盘定位，数据只存本机浏览器（IndexedDB）；无账号、无服务器，可选自带 Key 的 AI 批改。
 
 > **在线使用**：<https://12mnapt.github.io/ielts-workbench/> · [GitHub 仓库](https://github.com/12mNapt/ielts-workbench)
+> **Windows 安装包**：[Releases](https://github.com/12mNapt/ielts-workbench/releases/latest) 下载 `IELTS.Workbench_0.9.1_x64-setup.exe`
 > 浏览器打开即用，Edge/Chrome 可「安装到电脑」，断网也能继续练习。
 
 ![今日页与学习报告](docs/screenshots/dashboard-report.png)
@@ -19,7 +20,7 @@
 | 写作 | 6 道内置题；计时、字数统计、自动草稿、四项 rubric 自评；可选 **AI 批改**（结构化分数 + 逐句修改建议） |
 | 口语 | 16 个话题；分 Part 计时（P2 含 1 分钟准备 + 2 分钟作答）、录音回放、四项自评；可选 **AI 评分**（转写后按内容评分，配置音频模型可加评分） |
 | 复盘 / 错题本 | Band 摘要、逐题对照、中文解析与原文高亮；错题自动收集，支持错因标注、备注、已攻克 |
-| 应用形态 | 可安装 PWA，离线缓存；新版本就绪时提示更新 |
+| 应用形态 | 可安装 PWA，离线缓存；新版本就绪时提示更新；Windows 桌面安装包（Tauri 2，GitHub Releases 分发） |
 
 ## 快速开始
 
@@ -39,6 +40,16 @@ npm run dev        # http://localhost:5173
 1. 用 Edge/Chrome 打开 <https://12mnapt.github.io/ielts-workbench/>；
 2. 点地址栏的**安装**图标（或菜单 → 应用 → 安装此站点）；
 3. 从开始菜单独立启动，断网可用。数据存在浏览器 Profile 的 IndexedDB 中，**卸载应用不会删除数据**，但「清除浏览数据」会——请定期备份。
+
+## 下载 Windows 安装包
+
+从 [Releases](https://github.com/12mNapt/ielts-workbench/releases/latest) 下载 `IELTS.Workbench_0.9.1_x64-setup.exe`（约 1.8 MB，SHA256 见 Release 页）。
+
+- 要求：Windows 10 1809+ / Windows 11，x64；依赖系统 WebView2 Runtime（Win11 自带；Win10 若缺失，安装器会引导安装）。
+- 安装：双击运行 → 若首次被 SmartScreen 拦截，点「更多信息 → 仍要运行」→ 按向导完成。安装到当前用户，无需管理员权限。
+- 安装后从开始菜单启动，独立窗口运行，功能与在线版一致，断网可用。
+- **桌面版与浏览器版数据相互独立**（各自本地 IndexedDB）：两端迁移用 设置 →「备份与恢复」导出/导入 JSON。
+- 安装包未做代码签名，SmartScreen 提示属预期；后续成熟再补签名证书。
 
 ## 内置内容
 
@@ -115,8 +126,9 @@ React 19 · TypeScript · Vite · Tailwind CSS 4 · Dexie (IndexedDB) · TanStac
 - [x] 阅读 / 听力闭环、词汇 SRS 与背诵、写作/口语自评、错题本、学习报告
 - [x] 题库/词库导入、十家 AI 预设与三协议适配、多配置与成本估算
 - [x] 可安装 PWA、GitHub Pages 上线
+- [x] Tauri 2 Windows 桌面版，GitHub Releases 分发安装包
 - [ ] 40 题整卷模式、更多原创套题
-- [ ] Tauri 桌面版（Windows 优先，GitHub Releases 分发，系统凭据库存 Key）
+- [ ] 桌面版系统凭据库存 Key、自动更新器、代码签名
 
 ## 说明
 

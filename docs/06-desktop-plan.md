@@ -105,3 +105,19 @@ src-tauri/
 | Rust 工具链与 CI 成本 | 只做 Windows 单平台矩阵；本地开发仍用 `npm run dev` |
 | Key 迁移丢失 | 迁移前提示先导出备份；Key 本身可重新填写 |
 | 桌面/浏览器数据不一致 | 明确「两端独立」，用备份文件迁移 |
+
+## 6. 发布状态（2026-12-12，v0.9.1）
+
+已完成从 PWA 到 Windows 桌面安装包的第一阶段，走 GitHub Actions 免本机 Rust 构建：
+
+| 项 | 内容 |
+|---|---|
+| 壳 | Tauri 2（`src-tauri/`），`frontendDist: ../dist`，窗口 1280×860 / 最小 1024×700 |
+| 路由 | Tauri 环境检测 `__TAURI_INTERNALS__`，自动切 `createHashHistory`；PWA 仍用 history 路由 |
+| SW | Tauri 下跳过 Service Worker 注册（自定义协议不支持），PWA 保持 |
+| 出包 | `.github/workflows/release-windows.yml`，tag `v*` 触发 `tauri-action` 生成 NSIS |
+| 产物 | `IELTS.Workbench_0.9.1_x64-setup.exe`，1,817,094 bytes，SHA256 `2B15EE6E…C54`，发布在 Releases |
+| 数据 | 桌面版自带独立 IndexedDB（WebView2 Profile），与浏览器版互不影响，用备份 JSON 迁移 |
+| 已知限制 | 安装包未签名，SmartScreen 首次运行需「更多信息 → 仍要运行」 |
+
+本地验证边界：CI 构建成功、安装包结构与二进制元数据（ProductVersion 0.9.1）已核对；当前较新的 Windows 构建机在无交互会话下被 SmartScreen 挂起，装包/首启的自动化点验需在有桌面交互的机器上补做。下一步优先级：系统凭据库存 Key（M8.3）→ 自动更新器 → 代码签名。
